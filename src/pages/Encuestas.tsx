@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { 
   Search, Trash2, Plus, X, Loader2, AlertTriangle, 
   Mic, Phone, MessageSquare, MapPin, Brain, ChevronLeft, ChevronRight
@@ -37,6 +37,11 @@ export default function Encuestas() {
   const [esModoADN, setEsModoADN] = useState(false);
   const [rangoEdadADN, setRangoEdadADN] = useState<'adn_18_30' | 'adn_31_50' | 'adn_50_mas'>('adn_18_30');
   const [encuestaNueva, setEncuestaNueva] = useState<any | null>(null);
+  const [encuestaDetalle, setEncuestaDetalle] = useState<Encuesta | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [erroresCampos, setErroresCampos] = useState<{ pregunta?: boolean; respuesta?: boolean }>({});
+  const preguntaRef = useRef<HTMLTextAreaElement | null>(null);
+  const respuestaRef = useRef<HTMLTextAreaElement | null>(null);
   
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMensaje, setToastMensaje] = useState('');
@@ -81,6 +86,8 @@ export default function Encuestas() {
 
   const abrirModal = (modoADN: boolean) => {
     setEsModoADN(modoADN);
+    setFormError(null);
+    setErroresCampos({});
     if (modoADN) {
       setRangoEdadADN('adn_18_30');
       setEncuestaNueva({ tipo: 'adn_18_30', pregunta: PREGUNTAS_ADN['adn_18_30'][0], respuesta: '', barrio_colonia_id: '' });
@@ -98,6 +105,29 @@ export default function Encuestas() {
   const handleCrear = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!encuestaNueva) return;
+
+    setFormError(null);
+    setErroresCampos({});
+
+    if (!esModoADN && !(encuestaNueva.pregunta || '').trim()) {
+      setErroresCampos({ pregunta: true });
+      setFormError('Campo obligatorio: escribe la pregunta antes de registrar la respuesta.');
+      setTimeout(() => {
+        preguntaRef.current?.focus();
+        preguntaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 10);
+      return;
+    }
+
+    if (!(encuestaNueva.respuesta || '').trim()) {
+      setErroresCampos({ respuesta: true });
+      setFormError('Campo obligatorio: escribe la respuesta del ciudadano antes de registrar.');
+      setTimeout(() => {
+        respuestaRef.current?.focus();
+        respuestaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 10);
+      return;
+    }
     
     setGuardando(true);
     setToastMensaje('📍 Obteniendo ubicación GPS...'); setToastVisible(true);
@@ -187,21 +217,60 @@ export default function Encuestas() {
       {loading ? (
         <div style={{ display: 'flex', justifyContent: 'center', padding: '50px', color: '#00D4FF' }}><Loader2 size={32} className="animate-spin" /> Buscando en el servidor...</div>
       ) : encuestas.length === 0 ? (
-        <div className="card" style={{ textAlign: 'center', padding: '40px 20px' }}><Mic size={40} color="#00D4FF" style={{ opacity: 0.5, marginBottom: '15px' }} /><p style={{ color: '#64748B', fontSize: '15px' }}>No hay encuestas registradas.</p></div>
+        <div className="card" style={{ textAlign: 'center', padding: '40px 20px' }}>
+          <Mic size={40} color="#00D4FF" style={{ opacity: 0.5, marginBottom: '15px' }} />
+          <p style={{ color: '#0F172A', fontSize: '16px', fontWeight: 'bold', marginBottom: '6px' }}>No hay encuestas registradas en tu vista actual.</p>
+          <p style={{ color: '#64748B', fontSize: '13px', marginBottom: '18px' }}>
+            {busqueda || filtroTipo ? 'Prueba limpiando los filtros de búsqueda.' : 'Aún no se han registrado encuestas para este perfil.'}
+          </p>
+          {!busqueda && !filtroTipo && (
+            <button onClick={() => abrirModal(false)} className="btn-primary" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '14px' }}>
+              <Plus size={16} /> Nueva Encuesta
+            </button>
+          )}
+        </div>
       ) : (
         <>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: '15px', marginBottom: '20px' }}>
             {encuestas.map(e => {
               const info = getTipoInfo(e.tipo);
               return (
-                <div key={e.id} style={{ background: 'white', borderRadius: '10px', padding: '18px', boxShadow: '0 2px 8px rgba(0,0,0,0.06)', borderLeft: `4px solid ${e.es_sospechosa ? '#F43F5E' : info.color}`, display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                <div
+                  key={e.id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setEncuestaDetalle(e)}
+                  onKeyDown={(ev) => {
+                    if (ev.key === 'Enter' || ev.key === ' ') {
+                      ev.preventDefault();
+                      setEncuestaDetalle(e);
+                    }
+                  }}
+                  style={{ background: 'white', borderRadius: '10px', padding: '18px', boxShadow: '0 2px 8px rgba(0,0,0,0.06)', borderLeft: `4px solid ${e.es_sospechosa ? '#F43F5E' : info.color}`, display: 'flex', flexDirection: 'column', gap: '10px', cursor: 'pointer' }}
+                >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
                     <div style={{ background: `${info.color}20`, color: info.color, padding: '6px 12px', borderRadius: '20px', fontSize: '11px', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '6px' }}>{info.icono} {info.label}</div>
-                    <button onClick={() => setConfirmModal({ visible: true, id: e.id, titulo: '¿Eliminar encuesta?' })} style={{ background: 'none', border: 'none', color: '#F43F5E', cursor: 'pointer', padding: '4px' }}><Trash2 size={14} /></button>
+                    <button
+                      onClick={(ev) => {
+                        ev.stopPropagation();
+                        setConfirmModal({ visible: true, id: e.id, titulo: '¿Eliminar encuesta?' });
+                      }}
+                      aria-label="Eliminar encuesta"
+                      style={{ background: 'none', border: 'none', color: '#F43F5E', cursor: 'pointer', padding: '4px' }}
+                    >
+                      <Trash2 size={14} />
+                    </button>
                   </div>
                   <div><div style={{ fontSize: '10px', color: '#94A3B8', fontWeight: 'bold', marginBottom: '4px' }}>PREGUNTA</div><p style={{ margin: 0, fontSize: '14px', color: '#0F172A', fontWeight: '600', lineHeight: '1.4' }}>{e.pregunta}</p></div>
                   {e.respuesta && <div style={{ background: '#F8FAFC', padding: '12px', borderRadius: '8px', borderLeft: `3px solid ${e.es_sospechosa ? '#F43F5E' : info.color}` }}><div style={{ fontSize: '10px', color: '#94A3B8', fontWeight: 'bold', marginBottom: '4px' }}>RESPUESTA</div><p style={{ margin: 0, fontSize: '13px', color: '#475569', lineHeight: '1.5' }}>{e.respuesta}</p></div>}
-                  {e.barrios_colonias?.nombre && <div style={{ fontSize: '12px', color: '#64748B', display: 'flex', alignItems: 'center', gap: '6px' }}><MapPin size={12} color={e.es_sospechosa ? '#F43F5E' : '#00D4FF'} /> {e.barrios_colonias.nombre}</div>}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 'auto', paddingTop: '8px', borderTop: '1px solid #F1F5F9' }}>
+                    {e.barrios_colonias?.nombre ? (
+                      <div style={{ fontSize: '12px', color: '#64748B', display: 'flex', alignItems: 'center', gap: '6px' }}><MapPin size={12} color={e.es_sospechosa ? '#F43F5E' : '#00D4FF'} /> {e.barrios_colonias.nombre}</div>
+                    ) : <span />}
+                    <span style={{ fontSize: '12px', fontWeight: 'bold', color: info.color, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                      Ver detalle <ChevronRight size={14} />
+                    </span>
+                  </div>
                 </div>
               );
             })}
@@ -228,7 +297,7 @@ export default function Encuestas() {
               <button onClick={() => setModalAbierto(false)} style={{ background: 'none', border: 'none', cursor: 'pointer' }}><X size={22} /></button>
             </div>
 
-            <form onSubmit={handleCrear} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <form onSubmit={handleCrear} noValidate style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
               
               {esModoADN ? (
                 <>
@@ -264,14 +333,64 @@ export default function Encuestas() {
                   </div>
                   <div>
                     <label style={labelStyle}>Pregunta *</label>
-                    <textarea required rows={2} placeholder="Escribe la pregunta..." value={encuestaNueva.pregunta} onChange={(e) => setEncuestaNueva({...encuestaNueva, pregunta: e.target.value})} style={{...inputStyle, resize: 'vertical', fontFamily: 'inherit'}} />
+                    <textarea
+                      ref={preguntaRef}
+                      required
+                      rows={2}
+                      placeholder="Escribe la pregunta..."
+                      value={encuestaNueva.pregunta}
+                      aria-invalid={erroresCampos.pregunta ? 'true' : 'false'}
+                      onChange={(e) => {
+                        setEncuestaNueva({...encuestaNueva, pregunta: e.target.value});
+                        if (erroresCampos.pregunta) {
+                          setErroresCampos(prev => ({ ...prev, pregunta: false }));
+                          setFormError(null);
+                        }
+                      }}
+                      style={{
+                        ...inputStyle,
+                        resize: 'vertical',
+                        fontFamily: 'inherit',
+                        border: erroresCampos.pregunta ? '2px solid #F43F5E' : inputStyle.border
+                      }}
+                    />
+                    {erroresCampos.pregunta && (
+                      <p style={{ margin: '5px 0 0', fontSize: '12px', color: '#E11D48', fontWeight: '600' }}>
+                        Este campo es obligatorio. Escribe la pregunta.
+                      </p>
+                    )}
                   </div>
                 </>
               )}
 
               <div>
                 <label style={labelStyle}>Respuesta del Ciudadano *</label>
-                <textarea required rows={3} placeholder="Escribe textualmente lo que respondió..." value={encuestaNueva.respuesta} onChange={(e) => setEncuestaNueva({...encuestaNueva, respuesta: e.target.value})} style={{...inputStyle, resize: 'vertical', fontFamily: 'inherit'}} />
+                <textarea
+                  ref={respuestaRef}
+                  required
+                  rows={3}
+                  placeholder="Escribe textualmente lo que respondió..."
+                  value={encuestaNueva.respuesta}
+                  aria-invalid={erroresCampos.respuesta ? 'true' : 'false'}
+                  onChange={(e) => {
+                    setEncuestaNueva({...encuestaNueva, respuesta: e.target.value});
+                    if (erroresCampos.respuesta) {
+                      setErroresCampos(prev => ({ ...prev, respuesta: false }));
+                      setFormError(null);
+                    }
+                  }}
+                  style={{
+                    ...inputStyle,
+                    resize: 'vertical',
+                    fontFamily: 'inherit',
+                    border: erroresCampos.respuesta ? '2px solid #F43F5E' : inputStyle.border
+                  }}
+                />
+                {erroresCampos.respuesta && (
+                  <p style={{ margin: '5px 0 0', fontSize: '12px', color: '#E11D48', fontWeight: '600' }}>
+                    Este campo es obligatorio. Escribe la respuesta del ciudadano.
+                  </p>
+                )}
               </div>
 
               <div>
@@ -282,8 +401,15 @@ export default function Encuestas() {
                 </select>
               </div>
 
+              {formError && (
+                <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 12px', background: '#FFF1F2', border: '1px solid #FECDD3', borderLeft: '4px solid #F43F5E', borderRadius: '6px', color: '#BE123C', fontSize: '13px', fontWeight: '600' }}>
+                  <AlertTriangle size={16} style={{ flexShrink: 0 }} />
+                  <span>{formError}</span>
+                </div>
+              )}
+
               <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
-                <button type="button" onClick={() => setModalAbierto(false)} style={btnSecundario}>Cancelar</button>
+                <button type="button" onClick={() => { setModalAbierto(false); setFormError(null); setErroresCampos({}); }} style={btnSecundario}>Cancelar</button>
                 <button type="submit" className="btn-primary" style={{ flex: 1, background: esModoADN ? '#9C27B0' : undefined, border: 'none' }} disabled={guardando}>
                   {guardando ? <><Loader2 size={16} className="animate-spin" /> Obteniendo GPS...</> : 'Registrar Respuesta'}
                 </button>
@@ -292,6 +418,54 @@ export default function Encuestas() {
           </div>
         </div>
       )}
+
+      {/* Modal de Detalle de Encuesta Existente */}
+      {encuestaDetalle && (() => {
+        const infoDetalle = getTipoInfo(encuestaDetalle.tipo);
+        return (
+          <div onClick={() => setEncuestaDetalle(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000, padding: '15px' }}>
+            <div onClick={(ev) => ev.stopPropagation()} style={{ background: 'white', borderRadius: '14px', padding: '24px', width: '100%', maxWidth: '520px', maxHeight: '90vh', overflowY: 'auto', borderTop: `5px solid ${encuestaDetalle.es_sospechosa ? '#F43F5E' : infoDetalle.color}` }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+                <div style={{ background: `${infoDetalle.color}20`, color: infoDetalle.color, padding: '6px 12px', borderRadius: '20px', fontSize: '12px', fontWeight: 'bold', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                  {infoDetalle.icono} {infoDetalle.label}
+                </div>
+                <button type="button" onClick={() => setEncuestaDetalle(null)} aria-label="Cerrar detalle de encuesta" style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748B' }}>
+                  <X size={22} />
+                </button>
+              </div>
+
+              <div style={{ marginBottom: '14px' }}>
+                <div style={{ fontSize: '11px', color: '#94A3B8', fontWeight: 'bold', marginBottom: '4px' }}>PREGUNTA</div>
+                <p style={{ margin: 0, fontSize: '15px', color: '#0F172A', fontWeight: '600', lineHeight: '1.5' }}>{encuestaDetalle.pregunta}</p>
+              </div>
+
+              <div style={{ background: '#F8FAFC', padding: '14px', borderRadius: '8px', borderLeft: `3px solid ${encuestaDetalle.es_sospechosa ? '#F43F5E' : infoDetalle.color}`, marginBottom: '14px' }}>
+                <div style={{ fontSize: '11px', color: '#94A3B8', fontWeight: 'bold', marginBottom: '4px' }}>RESPUESTA DEL CIUDADANO</div>
+                <p style={{ margin: 0, fontSize: '14px', color: '#334155', lineHeight: '1.5' }}>{encuestaDetalle.respuesta || 'Sin respuesta registrada.'}</p>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '13px', color: '#64748B', marginBottom: '20px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <MapPin size={14} color={encuestaDetalle.es_sospechosa ? '#F43F5E' : '#00D4FF'} />
+                  <span><strong>Localidad:</strong> {encuestaDetalle.barrios_colonias?.nombre || 'Sin asignar'}</span>
+                </div>
+                <div>
+                  <strong>Fecha de registro:</strong> {new Date(encuestaDetalle.created_at).toLocaleString('es-MX')}
+                </div>
+                {encuestaDetalle.es_sospechosa && (
+                  <div style={{ color: '#E11D48', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <AlertTriangle size={14} /> Alerta GPS: Ubicación fuera de rango esperado
+                  </div>
+                )}
+              </div>
+
+              <button type="button" onClick={() => setEncuestaDetalle(null)} style={{ width: '100%', padding: '12px', background: '#0A1628', color: 'white', border: 'none', borderRadius: '8px', fontWeight: 'bold', fontSize: '14px', cursor: 'pointer' }}>
+                Cerrar
+              </button>
+            </div>
+          </div>
+        );
+      })()}
 
       {confirmModal.visible && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.65)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 2000, padding: '20px' }}>
