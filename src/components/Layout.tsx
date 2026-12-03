@@ -85,18 +85,18 @@ export default function Layout() {
   const cerrarConfirm = () => setConfirmModal((prev: any) => ({ ...prev, visible: false }));
 
   const menuItems = [
-    { name: 'Dashboard', path: '/app', icon: <LayoutDashboard size={20} />, roles: ['admin', 'coordinador', 'brigadista', 'consulta'] },
-    { name: 'Activismo', path: '/app/activismo', icon: <Users size={20} />, roles: ['admin', 'coordinador', 'brigadista'] },
+    { name: 'Dashboard', path: '/app', icon: <LayoutDashboard size={20} />, roles: ['admin', 'coordinador', 'consulta'] },
+    { name: 'Activismo', path: '/app/activismo', icon: <Users size={20} />, roles: ['admin', 'coordinador'] },
     { name: 'Análisis', path: '/app/analisis', icon: <Target size={20} />, roles: ['admin', 'coordinador', 'consulta'] },
     { name: 'Arenero', path: '/app/importar', icon: <Upload size={20} />, roles: ['admin', 'coordinador'] },
     { name: 'Auditoría', path: '/app/auditoria', icon: <ShieldAlert size={20} />, roles: ['admin'] },
     { name: 'Auditoría Campo', path: '/app/auditoria-campo', icon: <MapPin size={20} />, roles: ['admin', 'coordinador'] },
     { name: 'Centro IA', path: '/app/centro-ia', icon: <Brain size={20} />, roles: ['admin', 'coordinador', 'consulta'] },
-    { name: 'Electoral', path: '/app/electoral', icon: <Vote size={20} />, roles: ['admin', 'coordinador', 'brigadista', 'consulta'] },
+    { name: 'Electoral', path: '/app/electoral', icon: <Vote size={20} />, roles: ['admin', 'coordinador', 'consulta'] },
     { name: 'Encuestas', path: '/app/encuestas', icon: <Mic size={20} />, roles: ['admin', 'coordinador', 'brigadista'] },
     { name: 'Eventos', path: '/app/eventos', icon: <CalendarIcon size={20} />, roles: ['admin', 'coordinador'] },
     { name: 'Gastos', path: '/app/gastos', icon: <DollarSign size={20} />, roles: ['admin', 'coordinador'] },
-    { name: 'Municipio', path: '/app/municipio', icon: <MapPin size={20} />, roles: ['admin', 'coordinador', 'brigadista', 'consulta'] },
+    { name: 'Municipio', path: '/app/municipio', icon: <MapPin size={20} />, roles: ['admin', 'coordinador', 'consulta'] },
     { name: 'Personas', path: '/app/personas', icon: <Contact size={20} />, roles: ['admin', 'coordinador', 'brigadista'] },
     { name: 'Problemáticas', path: '/app/problematicas', icon: <AlertTriangle size={20} />, roles: ['admin', 'coordinador', 'brigadista'] },
     { name: 'Promesas', path: '/app/promesas', icon: <Target size={20} />, roles: ['admin', 'coordinador'] },
