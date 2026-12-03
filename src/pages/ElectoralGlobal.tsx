@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Search, Loader2, MapPin, User, Phone, Vote, UserCheck, Users2, Hash } from 'lucide-react';
+import { Search, Loader2, MapPin, User, Phone, Vote, UserCheck, Users2, Hash, X, ChevronRight } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 
 interface Funcionario {
@@ -27,6 +27,7 @@ export default function ElectoralGlobal() {
   const [loading, setLoading] = useState(true);
   const [busqueda, setBusqueda] = useState('');
   const [filtroSeccion, setFiltroSeccion] = useState('');
+  const [casillaDetalle, setCasillaDetalle] = useState<Casilla | null>(null);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -60,13 +61,20 @@ export default function ElectoralGlobal() {
     let result = [...casillas];
     if (busqueda.trim() !== '') {
       const q = busqueda.toLowerCase();
-      result = result.filter(c =>
-        c.ubicacion.toLowerCase().includes(q) ||
-        c.numero_casilla.toLowerCase().includes(q) ||
-        (c.direccion || '').toLowerCase().includes(q) ||
-        // Buscar por nombre de funcionario
-        funcionarios.some(f => f.casilla_id === c.id && (f.personas?.nombre_completo || '').toLowerCase().includes(q))
-      );
+      result = result.filter(c => {
+        const numSeccion = c.secciones_electorales?.numero_seccion ? String(c.secciones_electorales.numero_seccion) : '';
+        return (
+          c.ubicacion.toLowerCase().includes(q) ||
+          c.numero_casilla.toLowerCase().includes(q) ||
+          c.tipo_casilla.toLowerCase().includes(q) ||
+          `${c.tipo_casilla} ${c.numero_casilla}`.toLowerCase().includes(q) ||
+          (c.direccion || '').toLowerCase().includes(q) ||
+          // Buscar por número de sección electoral (ej. "1479" o "sección 1479")
+          (numSeccion !== '' && (`sección ${numSeccion}`.includes(q) || `seccion ${numSeccion}`.includes(q))) ||
+          // Buscar por nombre de funcionario
+          funcionarios.some(f => f.casilla_id === c.id && (f.personas?.nombre_completo || '').toLowerCase().includes(q))
+        );
+      });
     }
     if (filtroSeccion) {
       result = result.filter(c => c.seccion_id === filtroSeccion);
@@ -148,7 +156,7 @@ export default function ElectoralGlobal() {
           <Search size={18} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: '#999' }} />
           <input
             type="text"
-            placeholder="Buscar ubicación, número o funcionario..."
+            placeholder="Buscar sección, ubicación o funcionario..."
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
             style={{ width: '100%', padding: '11px 11px 11px 40px', borderRadius: '6px', border: '1px solid #E0E0E0', fontSize: '14px', boxSizing: 'border-box' }}
@@ -179,58 +187,175 @@ export default function ElectoralGlobal() {
             const funcs = funcionarios.filter(f => f.casilla_id === casilla.id);
             const cubierta = funcs.length > 0;
             return (
-              <div key={casilla.id} style={{
-                background: 'white', borderRadius: '10px', padding: '15px',
-                boxShadow: '0 2px 8px rgba(0,0,0,0.06)',
-                borderLeft: `4px solid ${cubierta ? '#2E7D32' : '#C62828'}`,
-              }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px', marginBottom: '10px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <Hash size={16} color="#9F2241" />
-                    <strong style={{ fontSize: '14px', color: '#333' }}>
-                      Sección {casilla.secciones_electorales?.numero_seccion || '?'}
-                    </strong>
+              <div
+                key={casilla.id}
+                role="button"
+                tabIndex={0}
+                onClick={() => setCasillaDetalle(casilla)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setCasillaDetalle(casilla);
+                  }
+                }}
+                style={{
+                  background: 'white', borderRadius: '10px', padding: '15px',
+                  boxShadow: '0 2px 8px rgba(0,0,0,0.06)',
+                  borderLeft: `4px solid ${cubierta ? '#2E7D32' : '#C62828'}`,
+                  cursor: 'pointer',
+                  transition: 'transform 0.15s ease, box-shadow 0.15s ease',
+                  display: 'flex', flexDirection: 'column', justifyContent: 'space-between'
+                }}
+              >
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px', marginBottom: '10px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <Hash size={16} color="#9F2241" />
+                      <strong style={{ fontSize: '14px', color: '#333' }}>
+                        Sección {casilla.secciones_electorales?.numero_seccion || '?'}
+                      </strong>
+                    </div>
+                    <span style={{
+                      padding: '3px 10px', borderRadius: '12px', fontSize: '11px', fontWeight: 'bold',
+                      background: cubierta ? '#E8F5E9' : '#FFEBEE',
+                      color: cubierta ? '#2E7D32' : '#C62828',
+                    }}>
+                      {cubierta ? `${funcs.length} funcionario${funcs.length !== 1 ? 's' : ''}` : 'Sin cubrir'}
+                    </span>
+                  </div>
+
+                  <div style={{ fontSize: '13px', color: '#333', fontWeight: 'bold', marginBottom: '6px' }}>
+                    {casilla.tipo_casilla} {casilla.numero_casilla}
+                  </div>
+                  <div style={{ fontSize: '12px', color: '#666', display: 'flex', alignItems: 'flex-start', gap: '6px', marginBottom: '10px' }}>
+                    <MapPin size={13} color="#9F2241" style={{ flexShrink: 0, marginTop: '2px' }} />
+                    <span>{casilla.ubicacion}</span>
+                  </div>
+
+                  {cubierta && (
+                    <div style={{ paddingTop: '10px', borderTop: '1px solid #EEE', marginBottom: '8px' }}>
+                      {funcs.map(f => (
+                        <div key={f.id} style={{ fontSize: '12px', color: '#555', display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
+                          <User size={12} color="#9F2241" />
+                          <strong style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {f.personas?.nombre_completo || 'Sin nombre'}
+                          </strong>
+                          <span style={{ fontSize: '10px', color: '#999' }}>{f.tipo_funcionario.split(' ')[0]}</span>
+                          {f.personas?.telefono && (
+                            <span style={{ display: 'flex', alignItems: 'center', gap: '2px', fontSize: '10px', color: '#999' }}>
+                              <Phone size={10} /> {f.personas.telefono}
+                            </span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div style={{ paddingTop: '8px', borderTop: '1px solid #F1F5F9', display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '4px', fontSize: '12px', fontWeight: 'bold', color: '#9F2241' }}>
+                  <span>Ver detalles</span>
+                  <ChevronRight size={14} />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Modal de Detalle de Casilla */}
+      {casillaDetalle && (() => {
+        const funcsDetalle = funcionarios.filter(f => f.casilla_id === casillaDetalle.id);
+        const cubiertaDetalle = funcsDetalle.length > 0;
+        return (
+          <div
+            onClick={() => setCasillaDetalle(null)}
+            style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000, padding: '15px' }}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{ background: 'white', borderRadius: '14px', padding: '24px', width: '100%', maxWidth: '500px', maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 20px 50px rgba(0,0,0,0.3)', borderTop: `5px solid ${cubiertaDetalle ? '#2E7D32' : '#C62828'}` }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', marginBottom: '16px' }}>
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
+                    <Hash size={18} color="#9F2241" />
+                    <h3 style={{ margin: 0, fontSize: '18px', color: '#0F172A' }}>
+                      Sección {casillaDetalle.secciones_electorales?.numero_seccion || '?'} · {casillaDetalle.tipo_casilla} {casillaDetalle.numero_casilla}
+                    </h3>
                   </div>
                   <span style={{
-                    padding: '3px 10px', borderRadius: '12px', fontSize: '11px', fontWeight: 'bold',
-                    background: cubierta ? '#E8F5E9' : '#FFEBEE',
-                    color: cubierta ? '#2E7D32' : '#C62828',
+                    display: 'inline-block', padding: '3px 10px', borderRadius: '12px', fontSize: '11px', fontWeight: 'bold',
+                    background: cubiertaDetalle ? '#E8F5E9' : '#FFEBEE',
+                    color: cubiertaDetalle ? '#2E7D32' : '#C62828',
                   }}>
-                    {cubierta ? `${funcs.length} funcionario${funcs.length !== 1 ? 's' : ''}` : 'Sin cubrir'}
+                    {cubiertaDetalle ? `Cubierta (${funcsDetalle.length} funcionario${funcsDetalle.length !== 1 ? 's' : ''})` : 'Sin cubrir'}
                   </span>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setCasillaDetalle(null)}
+                  aria-label="Cerrar detalle de casilla"
+                  style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '4px', color: '#64748B' }}
+                >
+                  <X size={22} />
+                </button>
+              </div>
 
-                <div style={{ fontSize: '13px', color: '#333', fontWeight: 'bold', marginBottom: '6px' }}>
-                  {casilla.tipo_casilla} {casilla.numero_casilla}
+              <div style={{ background: '#F8FAFC', padding: '14px', borderRadius: '8px', marginBottom: '16px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <div style={{ fontSize: '13px', color: '#334155', display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
+                  <MapPin size={15} color="#9F2241" style={{ flexShrink: 0, marginTop: '2px' }} />
+                  <div>
+                    <div style={{ fontSize: '11px', fontWeight: 'bold', color: '#64748B', textTransform: 'uppercase' }}>Ubicación</div>
+                    <div>{casillaDetalle.ubicacion || 'Sin ubicación registrada'}</div>
+                  </div>
                 </div>
-                <div style={{ fontSize: '12px', color: '#666', display: 'flex', alignItems: 'flex-start', gap: '6px', marginBottom: '10px' }}>
-                  <MapPin size={13} color="#9F2241" style={{ flexShrink: 0, marginTop: '2px' }} />
-                  <span>{casilla.ubicacion}</span>
-                </div>
+                {casillaDetalle.direccion && (
+                  <div style={{ fontSize: '13px', color: '#334155', paddingLeft: '23px' }}>
+                    <div style={{ fontSize: '11px', fontWeight: 'bold', color: '#64748B', textTransform: 'uppercase' }}>Dirección</div>
+                    <div>{casillaDetalle.direccion}</div>
+                  </div>
+                )}
+              </div>
 
-                {cubierta && (
-                  <div style={{ paddingTop: '10px', borderTop: '1px solid #EEE' }}>
-                    {funcs.map(f => (
-                      <div key={f.id} style={{ fontSize: '12px', color: '#555', display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
-                        <User size={12} color="#9F2241" />
-                        <strong style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                          {f.personas?.nombre_completo || 'Sin nombre'}
-                        </strong>
-                        <span style={{ fontSize: '10px', color: '#999' }}>{f.tipo_funcionario.split(' ')[0]}</span>
+              <div style={{ marginBottom: '20px' }}>
+                <h4 style={{ fontSize: '14px', color: '#9F2241', marginBottom: '10px' }}>Funcionarios Asignados</h4>
+                {funcsDetalle.length === 0 ? (
+                  <div style={{ padding: '14px', background: '#FFF8E1', borderRadius: '8px', borderLeft: '3px solid #F59E0B', fontSize: '13px', color: '#475569', lineHeight: '1.5' }}>
+                    Esta casilla aún no tiene representantes o funcionarios asignados. La asignación se realiza desde <strong>Municipio</strong> en la pestaña <strong>Electoral</strong> de la localidad correspondiente.
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    {funcsDetalle.map(f => (
+                      <div key={f.id} style={{ padding: '10px 12px', background: '#F9F9F9', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
+                        <div style={{ fontSize: '13px', fontWeight: 'bold', color: '#0F172A', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <User size={14} color="#9F2241" />
+                          <span>{f.personas?.nombre_completo || 'Sin nombre'}</span>
+                        </div>
+                        <div style={{ fontSize: '12px', color: '#64748B', marginTop: '3px' }}>
+                          {f.tipo_funcionario} · {f.tipo_nombramiento}
+                        </div>
                         {f.personas?.telefono && (
-                          <span style={{ display: 'flex', alignItems: 'center', gap: '2px', fontSize: '10px', color: '#999' }}>
-                            <Phone size={10} /> {f.personas.telefono}
-                          </span>
+                          <div style={{ fontSize: '12px', color: '#64748B', display: 'flex', alignItems: 'center', gap: '4px', marginTop: '3px' }}>
+                            <Phone size={12} /> {f.personas.telefono}
+                          </div>
                         )}
                       </div>
                     ))}
                   </div>
                 )}
               </div>
-            );
-          })}
-        </div>
-      )}
+
+              <button
+                type="button"
+                onClick={() => setCasillaDetalle(null)}
+                style={{ width: '100%', padding: '12px', background: '#0A1628', color: 'white', border: 'none', borderRadius: '8px', fontWeight: 'bold', fontSize: '14px', cursor: 'pointer' }}
+              >
+                Cerrar
+              </button>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }
