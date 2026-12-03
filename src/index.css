@@ -157,10 +157,19 @@ body {
   box-shadow: 0 4px 12px rgba(0, 212, 255, 0.3);
 }
 
-.btn-primary:hover {
+.btn-primary:hover:not(:disabled) {
   background: #00B8E6;
   transform: translateY(-2px);
   box-shadow: 0 6px 15px rgba(0, 212, 255, 0.4);
+}
+
+.btn-primary:disabled {
+  background: #CBD5E1;
+  color: #64748B;
+  cursor: not-allowed;
+  box-shadow: none;
+  transform: none;
+  opacity: 0.75;
 }
 
 /* Login: Fondo Navy Profundo */
@@ -280,6 +289,9 @@ body {
   }
   to {
     opacity: 1;
+  }
+}
+
 /* Dashboard: Grid del Mapa Electoral de Alto Impacto (Estilo War Room) */
 .dashboard-mapa-grid {
   display: grid;
@@ -294,5 +306,4 @@ body {
     grid-template-columns: 1fr;
   }
 }
-  }
-}
+
