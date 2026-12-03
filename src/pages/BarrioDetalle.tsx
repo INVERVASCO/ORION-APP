@@ -39,6 +39,7 @@ export default function BarrioDetalle() {
   const [funcionarios, setFuncionarios] = useState<Funcionario[]>([]);
   const [tabActiva, setTabActiva] = useState<'activismo' | 'electoral'>('activismo');
   const [loading, setLoading] = useState(true);
+  const [userRole, setUserRole] = useState<string | null>(null);
 
   const [modalCasilla, setModalCasilla] = useState(false);
   const [nuevaCasilla, setNuevaCasilla] = useState({ seccion_id: '', tipo_casilla: 'Básica', numero_casilla: '', ubicacion: '', direccion: '' });
@@ -73,6 +74,11 @@ export default function BarrioDetalle() {
   useEffect(() => {
     const fetchData = async () => {
       setLoading(true);
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
+        const { data: perfil } = await supabase.from('perfiles').select('rol').eq('id', user.id).single();
+        if (perfil) setUserRole(perfil.rol);
+      }
       const { data: barrioData } = await supabase.from('barrios_colonias').select('*').eq('id', barrioId).single();
       if (barrioData) setBarrio(barrioData);
 
@@ -200,6 +206,8 @@ export default function BarrioDetalle() {
 
   if (loading) return <p style={{ padding: '30px', color: '#9F2241', textAlign: 'center' }}>Cargando información...</p>;
 
+  const puedeGestionarElectoral = userRole === 'admin' || userRole === 'coordinador';
+
   return (
     <div>
       <button onClick={() => navigate('/app/municipio')}
@@ -240,14 +248,39 @@ export default function BarrioDetalle() {
             <p style={{ margin: 0, fontSize: '14px' }}>
               <strong>{secciones.length}</strong> secciones · <strong>{casillas.length}</strong> casillas · <strong>{funcionarios.length}</strong> funcionarios
             </p>
-            <button className="btn-primary" onClick={() => setModalCasilla(true)}
-              disabled={secciones.length === 0}
-              style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '14px' }}>
-              <Plus size={16} /> Agregar Casilla
-            </button>
+            {puedeGestionarElectoral ? (
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '4px' }}>
+                <button className="btn-primary" onClick={() => setModalCasilla(true)}
+                  disabled={secciones.length === 0}
+                  title={secciones.length === 0 ? 'Este barrio no tiene secciones electorales asignadas. Ve a Secciones para vincular una primero.' : 'Agregar nueva casilla'}
+                  style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '14px', opacity: secciones.length === 0 ? 0.5 : 1, cursor: secciones.length === 0 ? 'not-allowed' : 'pointer' }}>
+                  <Plus size={16} /> Agregar Casilla
+                </button>
+                {secciones.length === 0 && (
+                  <span style={{ fontSize: '11px', color: '#9F2241', fontStyle: 'italic', maxWidth: '220px', textAlign: 'right' }}>
+                    Requiere una sección electoral vinculada a este barrio.
+                  </span>
+                )}
+              </div>
+            ) : (
+              <span style={{ fontSize: '12px', color: '#64748B', background: '#F1F5F9', padding: '6px 12px', borderRadius: '6px' }}>
+                Vista informativa · Solo Coordinación gestiona casillas
+              </span>
+            )}
           </div>
 
-          {secciones.map((seccion) => {
+          {secciones.length === 0 ? (
+            <div className="card" style={{ textAlign: 'center', padding: '32px 20px', borderLeft: '4px solid #F59E0B' }}>
+              <Vote size={36} color="#9F2241" style={{ opacity: 0.6, marginBottom: '12px' }} />
+              <h3 style={{ color: '#0F172A', fontSize: '16px', marginBottom: '8px' }}>Sin secciones electorales vinculadas</h3>
+              <p style={{ color: '#64748B', fontSize: '14px', maxWidth: '460px', margin: '0 auto', lineHeight: '1.5' }}>
+                Esta localidad aún no tiene secciones electorales asignadas.
+                {puedeGestionarElectoral && (
+                  <> Para poder agregar una casilla, vincula primero al menos una sección desde el módulo <strong>Secciones</strong>.</>
+                )}
+              </p>
+            </div>
+          ) : secciones.map((seccion) => {
             const casillasSeccion = casillas.filter(c => c.seccion_id === seccion.id);
             return (
               <div key={seccion.id} className="card">
@@ -294,19 +327,23 @@ export default function BarrioDetalle() {
                                     </div>
                                   )}
                                 </div>
-                                <button onClick={() => handleEliminarFuncionario(func.id, func.personas?.nombre_completo || 'Sin nombre')}
-                                  style={{ background: 'none', border: 'none', color: '#C62828', cursor: 'pointer', padding: '5px' }}>
-                                  <Trash2 size={16} />
-                                </button>
+                                {puedeGestionarElectoral && (
+                                  <button onClick={() => handleEliminarFuncionario(func.id, func.personas?.nombre_completo || 'Sin nombre')}
+                                    style={{ background: 'none', border: 'none', color: '#C62828', cursor: 'pointer', padding: '5px' }}>
+                                    <Trash2 size={16} />
+                                  </button>
+                                )}
                               </div>
                             ))}
                           </div>
                         )}
 
-                        <button onClick={() => { setCasillaSeleccionada(casilla); setModalFuncionario(true); }}
-                          style={{ marginTop: '10px', background: 'none', border: 'none', color: '#9F2241', cursor: 'pointer', fontWeight: 'bold', padding: 0, fontSize: '13px', display: 'flex', alignItems: 'center', gap: '5px' }}>
-                          <Plus size={15} /> Capturar Funcionario
-                        </button>
+                        {puedeGestionarElectoral && (
+                          <button onClick={() => { setCasillaSeleccionada(casilla); setModalFuncionario(true); }}
+                            style={{ marginTop: '10px', background: 'none', border: 'none', color: '#9F2241', cursor: 'pointer', fontWeight: 'bold', padding: 0, fontSize: '13px', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                            <Plus size={15} /> Capturar Funcionario
+                          </button>
+                        )}
                       </div>
                     );
                   })
