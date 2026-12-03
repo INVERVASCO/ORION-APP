@@ -39,7 +39,7 @@ export default function Login() {
       if (data.session) {
         const { data: perfil } = await supabase
           .from('perfiles')
-          .select('activo')
+          .select('activo, rol')
           .eq('id', data.session.user.id)
           .single();
 
@@ -50,7 +50,7 @@ export default function Login() {
           return;
         }
 
-        navigate('/app', { replace: true });
+        navigate(perfil?.rol === 'brigadista' ? '/app/encuestas' : '/app', { replace: true });
       }
     } catch (err: any) {
       setError('Error inesperado: ' + (err.message || 'Intenta de nuevo'));
