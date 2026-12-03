@@ -66,7 +66,10 @@ export default function ProtectedRoute({ children, allowedRoles }: Props) {
 
   if (!role) return <Navigate to="/login" replace />;
   if (activo === false) return <Navigate to="/login?motivo=inactivo" replace />;
-  if (!allowedRoles.includes(role)) return <Navigate to="/app" replace />;
+  if (!allowedRoles.includes(role)) {
+    const fallbackRoute = role === 'brigadista' ? '/app/encuestas' : '/app';
+    return <Navigate to={fallbackRoute} replace />;
+  }
 
   return <>{children}</>;
 }
