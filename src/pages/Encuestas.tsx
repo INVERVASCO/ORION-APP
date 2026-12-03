@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { 
   Search, Trash2, Plus, X, Loader2, AlertTriangle, 
-  Mic, Phone, MessageSquare, MapPin, Brain, ChevronLeft, ChevronRight
+  Mic, Phone, MessageSquare, MapPin, Brain, ChevronLeft, ChevronRight, RefreshCw
 } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 import Toast from '../components/Toast';
 import { obtenerUbicacion, calcularDistanciaMetros } from '../lib/geolocalizacion';
-import { offlineInsert } from '../lib/syncManager';
+import { offlineInsert, useSyncStatus } from '../lib/syncManager';
 
 interface Encuesta {
   id: string; tipo: string; pregunta: string; respuesta: string | null;
@@ -46,6 +46,8 @@ export default function Encuestas() {
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMensaje, setToastMensaje] = useState('');
   const [confirmModal, setConfirmModal] = useState({ visible: false, id: '', titulo: '' });
+  const { syncing, queueSize } = useSyncStatus();
+  const prevSyncingRef = useRef(syncing);
 
   const fetchEncuestas = async () => {
     setLoading(true);
@@ -83,6 +85,13 @@ export default function Encuestas() {
   }, [busqueda, filtroTipo]);
 
   useEffect(() => { fetchEncuestas(); }, [page]);
+
+  useEffect(() => {
+    if (prevSyncingRef.current && !syncing && queueSize === 0) {
+      fetchEncuestas();
+    }
+    prevSyncingRef.current = syncing;
+  }, [syncing, queueSize]);
 
   const abrirModal = (modoADN: boolean) => {
     setEsModoADN(modoADN);
@@ -160,10 +169,27 @@ export default function Encuestas() {
     const res = await offlineInsert('encuestas', payloadLimpio);
 
     if (res.ok) {
+      const barrioObj = barrios.find(b => b.id === payloadLimpio.barrio_colonia_id);
+      const nuevaOptimista: Encuesta = {
+        id: res.id,
+        tipo: payloadLimpio.tipo,
+        pregunta: payloadLimpio.pregunta,
+        respuesta: payloadLimpio.respuesta,
+        barrio_colonia_id: payloadLimpio.barrio_colonia_id,
+        created_at: payloadLimpio.created_at,
+        es_sospechosa: payloadLimpio.es_sospechosa,
+        barrios_colonias: barrioObj ? { nombre: barrioObj.nombre } : null,
+      };
+      const coincideTipo = !filtroTipo || filtroTipo === nuevaOptimista.tipo;
+      const coincideBusqueda = !busqueda.trim() || nuevaOptimista.pregunta.toLowerCase().includes(busqueda.trim().toLowerCase());
+      if (coincideTipo && coincideBusqueda) {
+        if (page !== 0) setPage(0);
+        setEncuestas(prev => [nuevaOptimista, ...prev.filter(item => item.id !== res.id)]);
+      }
+      setTotalCount(prev => prev + 1);
       setModalAbierto(false);
       setToastMensaje(res.queued ? '📡 Sin señal: Encuesta guardada localmente.' : (esSospechosa ? '⚠️ Guardada, pero el GPS NO coincide.' : '¡Encuesta registrada!'));
       setToastVisible(true);
-      fetchEncuestas();
     }
     setGuardando(false);
   };
@@ -191,11 +217,19 @@ export default function Encuestas() {
       <h1 className="header-title">Encuestas Ciudadanas</h1>
       <p style={{ marginBottom: '20px', color: '#64748B', fontSize: '14px' }}>Total en base de datos: <strong>{totalCount.toLocaleString()}</strong> encuestas.</p>
 
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginBottom: '20px', justifyContent: 'space-between' }}>
-        <div style={{ display: 'flex', gap: '10px' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginBottom: '20px', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
           <button onClick={() => abrirModal(false)} className="btn-primary" style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '14px' }}><Plus size={16} /> Nueva Encuesta</button>
           <button onClick={() => abrirModal(true)} style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '14px', background: '#9C27B0', color: 'white', border: 'none', padding: '10px 20px', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold' }}><Brain size={16} /> Nueva ADN 🧬</button>
         </div>
+        <button
+          type="button"
+          onClick={() => fetchEncuestas()}
+          disabled={loading}
+          style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', background: 'white', color: '#0F172A', border: '1px solid #CBD5E1', padding: '9px 14px', borderRadius: '6px', cursor: loading ? 'not-allowed' : 'pointer', fontWeight: '600' }}
+        >
+          <RefreshCw size={15} className={loading ? 'animate-spin' : ''} /> Actualizar
+        </button>
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '10px', marginBottom: '25px' }}>
