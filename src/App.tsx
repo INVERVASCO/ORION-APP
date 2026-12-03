@@ -154,16 +154,16 @@ function App() {
 
             {/* 🚀 FIX: Aquí se inyecta el SyncProvider, solo para usuarios logueados */}
             <Route path="/app" element={session ? <SyncProvider><Layout /></SyncProvider> : <Navigate to="/login" replace />}>
-              <Route index element={<Dashboard />} />
+              <Route index element={<ProtectedRoute allowedRoles={['admin','coordinador','consulta']}><Dashboard /></ProtectedRoute>} />
               <Route path="analisis" element={<ProtectedRoute allowedRoles={['admin','coordinador','consulta']}><Analisis /></ProtectedRoute>} />
               <Route path="pronostico" element={<ProtectedRoute allowedRoles={['admin','coordinador','consulta']}><Pronostico /></ProtectedRoute>} />
               <Route path="centro-ia" element={<ProtectedRoute allowedRoles={['admin','coordinador','consulta']}><CentroInteligenciaElectoral /></ProtectedRoute>} />
-              <Route path="municipio" element={<Municipio />} />
-              <Route path="municipio/:barrioId" element={<BarrioDetalle />} />
+              <Route path="municipio" element={<ProtectedRoute allowedRoles={['admin','coordinador','consulta']}><Municipio /></ProtectedRoute>} />
+              <Route path="municipio/:barrioId" element={<ProtectedRoute allowedRoles={['admin','coordinador','consulta']}><BarrioDetalle /></ProtectedRoute>} />
               <Route path="personas" element={<ProtectedRoute allowedRoles={['admin','coordinador','brigadista']}><Personas /></ProtectedRoute>} />
               <Route path="secciones" element={<ProtectedRoute allowedRoles={['admin','coordinador']}><Secciones /></ProtectedRoute>} />
-              <Route path="activismo" element={<ProtectedRoute allowedRoles={['admin','coordinador','brigadista']}><ActivismoGlobal /></ProtectedRoute>} />
-              <Route path="electoral" element={<ElectoralGlobal />} />
+              <Route path="activismo" element={<ProtectedRoute allowedRoles={['admin','coordinador']}><ActivismoGlobal /></ProtectedRoute>} />
+              <Route path="electoral" element={<ProtectedRoute allowedRoles={['admin','coordinador','consulta']}><ElectoralGlobal /></ProtectedRoute>} />
               <Route path="problematicas" element={<ProtectedRoute allowedRoles={['admin','coordinador','brigadista']}><Problematicas /></ProtectedRoute>} />
               <Route path="gastos" element={<ProtectedRoute allowedRoles={['admin','coordinador']}><Gastos /></ProtectedRoute>} />
               <Route path="eventos" element={<ProtectedRoute allowedRoles={['admin','coordinador']}><Eventos /></ProtectedRoute>} />
