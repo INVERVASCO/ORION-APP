@@ -30,6 +30,7 @@ interface ConfirmModalData {
 export default function ActivismoSection({ barrioId }: Props) {
   const [activistas, setActivistas] = useState<Activista[]>([]);
   const [loading, setLoading] = useState(true);
+  const [userRole, setUserRole] = useState<string | null>(null);
   const [modalAbierto, setModalAbierto] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [toastVisible, setToastVisible] = useState(false);
@@ -60,6 +61,11 @@ export default function ActivismoSection({ barrioId }: Props) {
     const fetchActivistas = async () => {
       if (!barrioId) return;
       setLoading(true);
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
+        const { data: perfil } = await supabase.from('perfiles').select('rol').eq('id', user.id).single();
+        if (perfil) setUserRole(perfil.rol);
+      }
       const { data, error } = await supabase
         .from('activismo')
         .select('id, tipo_cargo, periodo, personas(nombre_completo, telefono, ocupacion)')
@@ -161,6 +167,7 @@ export default function ActivismoSection({ barrioId }: Props) {
 
   if (loading) return <p style={{ padding: '20px', color: '#9F2241' }}>Cargando activismo...</p>;
 
+  const puedeEditarActivismo = userRole === 'admin' || userRole === 'coordinador';
   const cargos = ['Presidente', 'Secretario', 'Vocal'];
   const colorCargo: Record<string, string> = {
     'Presidente': '#9F2241',
@@ -174,10 +181,16 @@ export default function ActivismoSection({ barrioId }: Props) {
         <p style={{ margin: 0, fontSize: '14px' }}>
           Estructura de activismo: <strong>{activistas.length}</strong> integrantes capturados
         </p>
-        <button className="btn-primary" onClick={() => setModalAbierto(true)}
-          style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '14px' }}>
-          <Plus size={16} /> Agregar Integrante
-        </button>
+        {puedeEditarActivismo ? (
+          <button className="btn-primary" onClick={() => setModalAbierto(true)}
+            style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '14px' }}>
+            <Plus size={16} /> Agregar Integrante
+          </button>
+        ) : (
+          <span style={{ fontSize: '12px', color: '#64748B', background: '#F1F5F9', padding: '6px 12px', borderRadius: '6px' }}>
+            Vista de solo lectura · Solo Coordinación edita integrantes
+          </span>
+        )}
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '10px', marginBottom: '25px' }}>
@@ -233,10 +246,12 @@ export default function ActivismoSection({ barrioId }: Props) {
                     </div>
                   )}
                 </div>
-                <button onClick={() => handleEliminar(integrante.id, integrante.personas?.nombre_completo || 'Sin nombre')}
-                  style={{ background: 'none', border: 'none', color: '#C62828', cursor: 'pointer', padding: '5px' }}>
-                  <Trash2 size={16} />
-                </button>
+                {puedeEditarActivismo && (
+                  <button onClick={() => handleEliminar(integrante.id, integrante.personas?.nombre_completo || 'Sin nombre')}
+                    style={{ background: 'none', border: 'none', color: '#C62828', cursor: 'pointer', padding: '5px' }}>
+                    <Trash2 size={16} />
+                  </button>
+                )}
               </div>
             ))}
           </div>
