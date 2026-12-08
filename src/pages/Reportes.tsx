@@ -12,6 +12,51 @@ interface DataSeccion { seccion: string; cubiertas: number; sinCubrir: number; }
 interface DataActivismo { barrio: string; presidentes: number; secretarios: number; vocales: number; }
 interface DataTiempo { fecha: string; capturas: number; }
 
+const COLORES_PREFERENCIA: Record<string, string> = {
+  'unidos x tula': '#0284C7',
+  'unidos por tula': '#0284C7',
+  'morena': '#9F2241',
+  'pan': '#1D4ED8',
+  'pri': '#DC2626',
+  'pvem': '#15803D',
+  'partido verde': '#15803D',
+  'pt': '#B91C1C',
+  'partido del trabajo': '#B91C1C',
+  'mc': '#EA580C',
+  'mov. ciudadano': '#EA580C',
+  'movimiento ciudadano': '#EA580C',
+  'prd': '#CA8A04',
+  'indeciso': '#7C3AED',
+  'independiente': '#0D9488',
+  'otro': '#475569',
+  'otro / no definido': '#475569',
+  'sin definir': '#475569',
+};
+
+const PALETA_RESPALDO = [
+  '#0284C7', '#16A34A', '#D97706', '#9333EA',
+  '#E11D48', '#0D9488', '#4F46E5', '#65A30D',
+];
+
+function obtenerColorPreferencia(nombre: string, colorExistente: string | undefined, index: number): string {
+  const limpio = typeof colorExistente === 'string' ? colorExistente.trim() : '';
+  const esNegro = limpio === '' || ['#000', '#000000', 'black', 'rgb(0,0,0)', 'rgb(0, 0, 0)'].includes(limpio.toLowerCase());
+  if (!esNegro && /^#[0-9A-Fa-f]{3,8}$/.test(limpio)) {
+    return limpio;
+  }
+  const clave = (nombre || '').trim().toLowerCase();
+  if (COLORES_PREFERENCIA[clave]) {
+    return COLORES_PREFERENCIA[clave];
+  }
+  return PALETA_RESPALDO[index % PALETA_RESPALDO.length];
+}
+
+const formatPieLabel = (entry: any) => {
+  const nombre = typeof entry?.name === 'string' ? entry.name : String(entry?.name || '');
+  const pct = typeof entry?.percent === 'number' ? Math.round(entry.percent * 100) : 0;
+  return nombre ? `${nombre} (${pct}%)` : `${pct}%`;
+};
+
 export default function Reportes() {
   const [loading, setLoading] = useState(true);
   const [personasPorBarrio, setPersonasPorBarrio] = useState<DataBarrio[]>([]);
@@ -32,7 +77,14 @@ const fetchData = async () => {
     if (error) throw error;
     if (data) {
       setPersonasPorBarrio(data.topBarrios);
-      setPreferenciaVoto(data.preferencias);
+      const preferenciasConColor = Array.isArray(data.preferencias)
+        ? data.preferencias.map((item: any, idx: number) => ({
+            name: item?.name || 'Sin especificar',
+            value: Number(item?.value) || 0,
+            color: obtenerColorPreferencia(item?.name || '', item?.color, idx),
+          }))
+        : [];
+      setPreferenciaVoto(preferenciasConColor);
       setActivismoPorBarrio(data.activismoBarrios);
       setCapturasTiempo(data.capturasTiempo);
       // Nota: Los KPIs superiores de Reportes (stats) ahora los puedes calcular sumando los arrays o dejarlos fijos si prefieres.
@@ -106,18 +158,64 @@ const fetchData = async () => {
             <PieChart size={22} color="#00A651" />
             <h3 style={{ color: '#00A651', fontSize: '16px', margin: 0 }}>Inteligencia de Votante (Preferencias)</h3>
           </div>
-          {preferenciaVoto.length === 0 ? <p style={{ color: '#999', textAlign: 'center', padding: '30px' }}>Aún no hay datos suficientes.</p> : (
-            <ResponsiveContainer width="100%" height={280}>
-              <RePieChart>
-                {/* 🚀 FIX: Evitamos funciones inline en el label para prevenir crashes de Recharts */}
-                <Pie data={preferenciaVoto} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={60} outerRadius={100} paddingAngle={3} label={true} labelLine={true}>
-                  {preferenciaVoto.map((entry, index) => <Cell key={`cell-${index}`} fill={entry.color} />)}
-                </Pie>
-                <Tooltip contentStyle={{ borderRadius: '8px', border: '1px solid #E0E0E0' }} />
-                <Legend wrapperStyle={{ fontSize: '12px' }} />
-              </RePieChart>
-            </ResponsiveContainer>
-          )}
+          {preferenciaVoto.length === 0 ? <p style={{ color: '#999', textAlign: 'center', padding: '30px' }}>Aún no hay datos suficientes.</p> : (() => {
+            const totalPreferencias = preferenciaVoto.reduce((sum, item) => sum + (Number(item.value) || 0), 0);
+            return (
+              <>
+                <ResponsiveContainer width="100%" height={280}>
+                  <RePieChart margin={{ top: 12, right: 20, bottom: 12, left: 20 }}>
+                    <Pie
+                      data={preferenciaVoto}
+                      dataKey="value"
+                      nameKey="name"
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={55}
+                      outerRadius={88}
+                      paddingAngle={3}
+                      stroke="#FFFFFF"
+                      strokeWidth={2}
+                      label={formatPieLabel}
+                      labelLine={true}
+                    >
+                      {preferenciaVoto.map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={obtenerColorPreferencia(entry.name, entry.color, index)} />
+                      ))}
+                    </Pie>
+                    <Tooltip
+                      contentStyle={{ borderRadius: '8px', border: '1px solid #E0E0E0' }}
+                      formatter={(val: any, name: any) => {
+                        const num = Number(val) || 0;
+                        const pct = totalPreferencias > 0 ? Math.round((num / totalPreferencias) * 100) : 0;
+                        return [`${num} personas (${pct}%)`, String(name || '')];
+                      }}
+                    />
+                    <Legend
+                      wrapperStyle={{ fontSize: '12px' }}
+                      formatter={(value: any, entry: any) => {
+                        const val = Number(entry?.payload?.value) || 0;
+                        const pct = totalPreferencias > 0 ? Math.round((val / totalPreferencias) * 100) : 0;
+                        return `${String(value || '')}: ${val} (${pct}%)`;
+                      }}
+                    />
+                  </RePieChart>
+                </ResponsiveContainer>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '12px', paddingTop: '12px', borderTop: '1px solid #F1F5F9' }}>
+                  {preferenciaVoto.map((entry, index) => {
+                    const color = obtenerColorPreferencia(entry.name, entry.color, index);
+                    const pct = totalPreferencias > 0 ? Math.round((entry.value / totalPreferencias) * 100) : 0;
+                    return (
+                      <div key={`${entry.name}-${index}`} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '5px 10px', borderRadius: '6px', background: '#F8FAFC', border: '1px solid #E2E8F0', fontSize: '12px', color: '#0F172A' }}>
+                        <span aria-hidden="true" style={{ width: '10px', height: '10px', borderRadius: '3px', background: color, flexShrink: 0 }} />
+                        <strong>{entry.name}:</strong>
+                        <span>{entry.value} ({pct}%)</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            );
+          })()}
         </div>
 
         <div className="card">
