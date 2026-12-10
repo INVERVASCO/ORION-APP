@@ -83,17 +83,17 @@ export default function Dashboard() {
           activismoData?.forEach(a => { if(a.barrio_colonia_id) activismoPorBarrio[a.barrio_colonia_id] = (activismoPorBarrio[a.barrio_colonia_id] || 0) + 1; });
           personasData?.forEach(p => { if(p.barrio_colonia_id) personasPorBarrio[p.barrio_colonia_id] = (personasPorBarrio[p.barrio_colonia_id] || 0) + 1; });
 
-const getVotos = (res: any[], objetivo: string, ref: string) =>
-  res.reduce((sum, r) => {
-    if (objetivo === 'todos') return sum + (Number(r.total_votos) || 0);
-    if (objetivo === 'oposicion') {
-      if (!ref) return sum;
-      return sum + Math.max(0, (Number(r.total_votos) || 0) - (Number(r[ref]) || 0));
-    }
-    return sum + (Number(r[objetivo]) || 0);
-  }, 0);
+          const refPartido = (ORION_CONFIG.electoral.partidoOpositor || '').trim().toLowerCase();
 
-          };
+          const getVotos = (res: any[]) =>
+            res.reduce((sum, r) => {
+              if (partidoObjetivo === 'todos') return sum + (Number(r.total_votos) || 0);
+              if (partidoObjetivo === 'oposicion') {
+                if (!refPartido) return sum;
+                return sum + Math.max(0, (Number(r.total_votos) || 0) - (Number(r[refPartido]) || 0));
+              }
+              return sum + (Number(r[partidoObjetivo]) || 0);
+            }, 0);
 
           seccionesData.forEach((sec: any) => {
             if (!sec || !sec.numero_seccion) return;
@@ -104,6 +104,8 @@ const getVotos = (res: any[], objetivo: string, ref: string) =>
             const votos2018 = getVotos(res2018);
             const votos2024 = getVotos(res2024);
             const lista2024 = res2024.reduce((s: number, r: any) => s + (Number(r?.lista_nominal) || 0), 0);
+            if (lista2024 <= 0) return;
+
 
             let proyeccionVotos = votos2024;
             if (votos2018 > 0) {
