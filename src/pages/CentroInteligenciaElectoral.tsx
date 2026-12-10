@@ -60,7 +60,7 @@ export default function CentroInteligenciaElectoral() {
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '10px', marginBottom: '20px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, repeat(auto-fit, minmax(140px, 1fr))', gap: '10px', marginBottom: '20px' }}>
         {TABS.map((tab) => (
           <button
             key={tab.key}
@@ -289,7 +289,7 @@ function TabCopiloto() {
           <div style={{ position: 'absolute', left: '-9999px', top: 0 }}>
             <div ref={pdfRef} style={{ width: '210mm', padding: '15mm', backgroundColor: 'white', fontFamily: 'Arial, sans-serif', color: '#333' }}>
                <div style={{ borderBottom: '4px solid #00A651', paddingBottom: '15px', marginBottom: '20px', textAlign: 'center' }}>
-                  <img src="/dossier/orion-logo.png" alt="ORION" style={{ height: '80px', margin: '0 auto' }} />
+                  <img src={ORION_CONFIG.organizacionLogo} alt="ORION" style={{ height: '80px', margin: '0 auto' }} />
                   {/* 🚀 FIX WHITE-LABEL: Ahora el nombre es dinámico */}
                   <h1 style={{ margin: '10px 0 0 0', fontSize: '24px', color: '#00A651', fontWeight: '900' }}>
                     {ORION_CONFIG.organizacionNombre.toUpperCase()}
@@ -444,7 +444,7 @@ function TabChat() {
 
   const [mensaje, setMensaje] = useState('');
   const [historial, setHistorial] = useState<{ tipo: 'user' | 'ia'; texto: string }[]>([
-    { tipo: 'ia', texto: '¡Hola! Soy tu asistente estratégico. Pregúntame: "¿Qué problemática domina en Tula?", "¿Qué barrios están desatendidos?", "Dame 3 acciones para esta semana".' }
+    { tipo: 'ia', texto: '¡Hola! Soy tu asistente estratégico. Pregúntame: "¿Qué problemática domina en el territorio?", "¿Qué barrios están desatendidos?", "Dame 3 acciones para esta semana".' }
   ]);
   const [cargando, setCargando] = useState(false);
 
