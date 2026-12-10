@@ -63,7 +63,10 @@ const { data: personasData } = await supabase.from('personas').select('barrio_co
         const getVotos = (res: any[]) => {
           return res.reduce((sum, r) => {
             if (partidoObjetivo === 'todos') return sum + r.total_votos;
-            if (partidoObjetivo === 'oposicion') return sum + (r.total_votos - (Number(r.morena) || 0));
+            if (partidoObjetivo === 'oposicion') {
+  const rival = ORION_CONFIG.electoral.partidoOpositor;
+  return sum + (r.total_votos - (Number(r[rival]) || 0));
+}
             return sum + (Number(r[partidoObjetivo]) || 0);
           }, 0);
         };
@@ -171,7 +174,7 @@ const { data: personasData } = await supabase.from('personas').select('barrio_co
           <User size={18} color="#64748B" />
           <select value={partidoObjetivo} onChange={(e) => setPartidoObjetivo(e.target.value)} style={{ padding: '6px', border: 'none', outline: 'none', fontSize: '14px', fontWeight: 'bold', color: '#0A1628', background: 'transparent' }}>
             <option value="todos">Votos Totales (Participación)</option>
-            <option value="oposicion">Voto Opositor (Total - MORENA)</option>
+            <option value="oposicion">Voto Opositor (Total - Resto sin partido en el poder)</option>
             {PARTIDOS_DB.map(p => <option key={p.key} value={p.key}>{p.nombre}</option>)}
           </select>
         </div>
