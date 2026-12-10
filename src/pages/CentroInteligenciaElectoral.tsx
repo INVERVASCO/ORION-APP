@@ -10,7 +10,8 @@ import { invocarDeepSeek, SYSTEM_PROMPTS } from '../lib/deepseekClient';
 import { recolectarContextoCampana, formatearContextoParaIA } from '../lib/cerebroCampana';
 import type { ContextoCampana } from '../lib/cerebroCampana';
 import { supabase } from '../lib/supabaseClient';
-import { ORION_CONFIG } from '../lib/config'; // 🚀 IMPORTAMOS LA CONFIGURACIÓN
+import ThinkingLoader from '../components/ThinkingLoader'; 
+import { ORION_CONFIG } from '../lib/config';
 
 const TABS = [
   { key: 'SISTEMA', label: 'Sistema Nervioso', icono: '🧠', descripcion: 'Vista completa del cerebro' },
@@ -60,7 +61,7 @@ export default function CentroInteligenciaElectoral() {
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, repeat(auto-fit, minmax(140px, 1fr))', gap: '10px', marginBottom: '20px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '10px', marginBottom: '20px' }}>
         {TABS.map((tab) => (
           <button
             key={tab.key}
@@ -263,13 +264,12 @@ function TabCopiloto() {
       )}
 
       {cargando && (
-        <div style={{ background: '#F4F6F9', padding: '40px', borderRadius: '10px', textAlign: 'center', color: '#00A651' }}>
-          <Loader2 size={32} className="animate-spin" style={{ marginBottom: '15px' }} />
-          <p style={{ margin: 0, fontWeight: 'bold', fontSize: '15px' }}>🧠 Recolectando datos de las 6 áreas...</p>
+        <div style={{ background: '#F4F6F9', borderRadius: '10px', textAlign: 'center' }}>
+          <ThinkingLoader active={true} />
         </div>
       )}
 
-      {error && <div style={{ background: '#FFEBEE', padding: '15px', borderRadius: '10px', borderLeft: '4px solid #C62828', color: '#C62828', fontSize: '14px' }}>⚠️ {error}</div>}
+      {error && <div style={{ background: '#FFEBEE', padding: '15px', borderRadius: '10px', borderLeft: '4px solid #C62828', color: '#C62828', fontSize: '14px', marginTop: '15px' }}>⚠️ {error}</div>}
 
       {briefing && !cargando && (
         <div>
@@ -290,7 +290,6 @@ function TabCopiloto() {
             <div ref={pdfRef} style={{ width: '210mm', padding: '15mm', backgroundColor: 'white', fontFamily: 'Arial, sans-serif', color: '#333' }}>
                <div style={{ borderBottom: '4px solid #00A651', paddingBottom: '15px', marginBottom: '20px', textAlign: 'center' }}>
                   <img src={ORION_CONFIG.organizacionLogo} alt="ORION" style={{ height: '80px', margin: '0 auto' }} />
-                  {/* 🚀 FIX WHITE-LABEL: Ahora el nombre es dinámico */}
                   <h1 style={{ margin: '10px 0 0 0', fontSize: '24px', color: '#00A651', fontWeight: '900' }}>
                     {ORION_CONFIG.organizacionNombre.toUpperCase()}
                   </h1>
@@ -313,7 +312,6 @@ function TabADNEmocional() {
   const [error, setError] = useState('');
   const [cantidad, setCantidad] = useState(0);
 
-  // 🚀 ESCUDO DE PRIVACIDAD (Regex robusto)
   const anonimizarTexto = (t: string) => t
     .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '[CORREO]')
     .replace(/(?:\+?52[\s.-]?)?(?:\(?\d{2,3}\)?[\s.-]?)\d{3,4}[\s.-]?\d{4}\b/g, '[TELÉFONO]')
@@ -326,7 +324,6 @@ function TabADNEmocional() {
     setAnalisis('');
 
     try {
-      // 🚀 LÍMITE DE 300 RESPUESTAS
       const { data, error } = await supabase
         .from('encuestas')
         .select('tipo, pregunta, respuesta, created_at')
@@ -359,7 +356,6 @@ function TabADNEmocional() {
         }
       });
 
-      // 🚀 CONTROL DE LÍMITE DE CARACTERES PARA NO ROMPER DEEPSEEK
       const PRESUPUESTO = 6000; 
       const armar = (lineas: string[]) => {
         let total = 0; const out: string[] = [];
@@ -411,13 +407,12 @@ function TabADNEmocional() {
       )}
 
       {cargando && (
-        <div style={{ background: '#F3E5F5', padding: '40px', borderRadius: '10px', textAlign: 'center', color: '#9C27B0' }}>
-          <Loader2 size={32} className="animate-spin" style={{ marginBottom: '15px' }} />
-          <p style={{ margin: 0, fontWeight: 'bold', fontSize: '15px' }}>🧬 Analizando psicografía y arquetipos...</p>
+        <div style={{ background: '#F3E5F5', borderRadius: '10px', textAlign: 'center' }}>
+          <ThinkingLoader active={true} />
         </div>
       )}
 
-      {error && <div style={{ background: '#FFEBEE', padding: '15px', borderRadius: '10px', borderLeft: '4px solid #C62828', color: '#C62828', fontSize: '14px' }}>⚠️ {error}</div>}
+      {error && <div style={{ background: '#FFEBEE', padding: '15px', borderRadius: '10px', borderLeft: '4px solid #C62828', color: '#C62828', fontSize: '14px', marginTop: '15px' }}>⚠️ {error}</div>}
 
       {analisis && !cargando && (
         <div>
