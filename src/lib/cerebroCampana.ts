@@ -32,22 +32,21 @@ export async function recolectarContextoCampana(
   const { data: metricasRPC } = await supabase.rpc('obtener_metricas_campana');
 
   const [
-    personasRes, activismoRes, problematicasRes, promesasRes, 
+    barriosMetricasRes, problematicasRes, promesasRes, 
     eventosRes, barriosRes, seccionesRes, resultadosRes, inteligenciaRes
   ] = await Promise.all([
-    supabase.from('personas').select('barrio_colonia_id').limit(50000),
-    supabase.from('activismo').select('barrio_colonia_id').limit(50000),
+    // 🚀 USAMOS LAS VISTAS (Evita el límite de 1,000 filas)
+    supabase.from('vista_metricas_barrios').select('*'),
     supabase.from('problematicas').select('tipo, barrio_colonia_id, created_at, barrios_colonias(nombre)').gte('created_at', fecha30DiasAtras),
     supabase.from('promesas').select('titulo, estado, barrio_colonia_id, barrios_colonias(nombre)').in('estado', ['prometida', 'planeacion', 'gestion', 'ejecucion']),
     supabase.from('eventos').select('nombre, fecha, lugar').gte('fecha', fechaISO).order('fecha', { ascending: true }).limit(5),
     supabase.from('barrios_colonias').select('id, nombre'),
     supabase.from('secciones_electorales').select('id, numero_seccion, barrio_colonia_id'),
-    supabase.from('resultados_casilla').select('*').eq('tipo_eleccion', 'Presidencial').limit(10000),
+    supabase.from('vista_resultados_seccion').select('*').eq('tipo_eleccion', 'Presidencial'), // 🚀 USAMOS LA VISTA
     supabase.from('inteligencia_competitiva').select('tipo_actividad, descripcion, fecha').gte('fecha', fecha30DiasAtras).order('fecha', { ascending: false }).limit(10),
   ]);
 
-  const personas = personasRes.data || [];
-  const activismo = activismoRes.data || [];
+  const barriosMetricas = barriosMetricasRes.data || [];
   const problematicas = problematicasRes.data || [];
   const promesas = promesasRes.data || [];
   const eventos = eventosRes.data || [];
@@ -59,12 +58,10 @@ export async function recolectarContextoCampana(
   const capturasPorBarrio: Record<string, number> = {};
   const activistasPorBarrio: Record<string, number> = {};
 
-  personas.forEach((p: any) => {
-    if (p.barrio_colonia_id) capturasPorBarrio[p.barrio_colonia_id] = (capturasPorBarrio[p.barrio_colonia_id] || 0) + 1;
-  });
-
-  activismo.forEach((a: any) => {
-    if (a.barrio_colonia_id) activistasPorBarrio[a.barrio_colonia_id] = (activistasPorBarrio[a.barrio_colonia_id] || 0) + 1;
+  // 🚀 LLENAMOS LOS DICCIONARIOS DIRECTAMENTE DESDE LA VISTA
+  barriosMetricas.forEach((b: any) => {
+    capturasPorBarrio[b.barrio_colonia_id] = b.total_capturas;
+    activistasPorBarrio[b.barrio_colonia_id] = b.total_activistas;
   });
 
   const barriosConDatos = barrios.map((b: any) => ({
