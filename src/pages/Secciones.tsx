@@ -50,11 +50,10 @@ export default function Secciones() {
   // 🚀 NUEVO: Efecto para aplicar el filtro automático si viene de la URL
   useEffect(() => {
     if (seccionUrl) {
-      // La URL trae la sección federal (ej. 1508). Le restamos 54 para buscar en la BD.
-      const localSeccion = Number(seccionUrl) - 54;
-      setBusqueda(localSeccion.toString());
+      setBusqueda(seccionUrl.trim());
     }
   }, [seccionUrl]);
+
 
   // Cargar datos
   useEffect(() => {
@@ -179,7 +178,7 @@ export default function Secciones() {
         <div style={{ background: '#E3F2FD', borderLeft: '4px solid #2196F3', padding: '12px 15px', borderRadius: '8px', marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '10px' }}>
           <AlertTriangle size={18} color="#2196F3" />
           <span style={{ fontSize: '14px', color: '#333' }}>
-            Mostrando resultado para la sección <strong>{seccionUrl}</strong> (Local: {Number(seccionUrl) - 54})
+            Mostrando resultado para la sección <strong>{seccionUrl}</strong>
           </span>
           <button onClick={() => setBusqueda('')} style={{ marginLeft: 'auto', background: 'none', border: 'none', color: '#2196F3', cursor: 'pointer', fontWeight: 'bold', fontSize: '12px', textDecoration: 'underline' }}>
             Ver todas
