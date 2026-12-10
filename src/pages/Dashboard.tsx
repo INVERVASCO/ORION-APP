@@ -43,7 +43,10 @@ export default function Dashboard() {
     totalVotos: 0, seguras: 0, disputa: 0, riesgo: 0, seccionesEnRiesgo: [],
   });
   const [datosMapa, setDatosMapa] = useState<Record<number, { pct: number, riesgo: 'alto' | 'medio' | 'bajo' }>>({});
-  const [partidoObjetivo, setPartidoObjetivo] = useState<string>('todos');
+  const [partidoObjetivo, setPartidoObjetivo] = useState<string>(
+  ORION_CONFIG.electoral.partidoCliente || PARTIDOS_DB[0]?.key || 'todos'
+);
+
 
   const pdfRef = useRef<HTMLDivElement>(null);
 
@@ -169,11 +172,14 @@ export default function Dashboard() {
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: 'white', padding: '6px 12px', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
             <User size={18} color="#64748B" />
-            <select value={partidoObjetivo} onChange={(e) => setPartidoObjetivo(e.target.value)} style={{ padding: '6px', border: 'none', outline: 'none', fontSize: '14px', fontWeight: 'bold', color: '#0A1628', background: 'transparent' }}>
-              <option value="todos">Votos Totales</option>
-              <option value="oposicion">Voto Opositor</option>
-              {PARTIDOS_DB.map(p => <option key={p.key} value={p.key}>{p.nombre}</option>)}
-            </select>
+<select value={partidoObjetivo} onChange={(e) => setPartidoObjetivo(e.target.value)} style={{ padding: '6px', border: 'none', outline: 'none', fontSize: '14px', fontWeight: 'bold', color: '#0A1628', background: 'transparent' }}>
+  <option value="todos">Votos Totales</option>
+  {Boolean(ORION_CONFIG.electoral.partidoOpositor) && (
+    <option value="oposicion">Resto sin referencia</option>
+  )}
+  {PARTIDOS_DB.map(p => <option key={p.key} value={p.key}>{p.nombre}</option>)}
+</select>
+
           </div>
           <button onClick={descargarResumenPDF} className="btn-primary" style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '12px 20px', fontSize: '14px' }}>
             <Download size={18} /> Descargar Reporte
