@@ -1,4 +1,5 @@
 import React from 'react';
+import React, { useState } from 'react';
 import { MapContainer, TileLayer, GeoJSON } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
@@ -19,41 +20,56 @@ interface GeoFeature {
 }
 
 const MapaSecciones: React.FC<MapaSeccionesProps> = ({ datos }) => {
-  const geoJsonKey = JSON.stringify(datos);
+   const [filtroRiesgo, setFiltroRiesgo] = useState<'todos' | 'bajo' | 'medio' | 'alto'>('todos');
+
+  const conteo = { bajo: 0, medio: 0, alto: 0 };
+  Object.values(datos).forEach((d) => {
+    conteo[d.riesgo] += 1;
+  });
+
+  const geoJsonKey = `${JSON.stringify(datos)}-${filtroRiesgo}`;
 
   const getEstiloSeccion = (seccion: number): L.PathOptions => {
     const seccionNum = Number(seccion);
     const info = datos[seccionNum];
-    let color = '#475569'; // Gris oscuro por defecto
+    let color = '#475569';
+    let fillOpacity = 0.25;
 
     if (info) {
-      if (info.riesgo === 'alto') color = '#F43F5E'; // Rojo
-      else if (info.riesgo === 'medio') color = '#F59E0B'; // Amarillo
-      else if (info.riesgo === 'bajo') color = '#10B981'; // Verde
+      if (info.riesgo === 'alto') color = '#F43F5E';
+      else if (info.riesgo === 'medio') color = '#F59E0B';
+      else if (info.riesgo === 'bajo') color = '#10B981';
+
+      const intensidad = 0.35 + Math.min(Math.max(info.pct, 0), 70) / 140;
+      const atenuada = filtroRiesgo !== 'todos' && info.riesgo !== filtroRiesgo;
+      fillOpacity = atenuada ? 0.07 : intensidad;
     }
+
+    const oculta = filtroRiesgo !== 'todos' && (!info || info.riesgo !== filtroRiesgo);
 
     return {
       fillColor: color,
-      weight: 1,
-      opacity: 0.8,
-      color: '#1E293B', // Borde oscuro
-      dashArray: '3',
-      fillOpacity: 0.6,
+      weight: oculta ? 0.5 : 1.5,
+      opacity: oculta ? 0.25 : 0.9,
+      color: '#1E293B',
+      dashArray: oculta ? '3' : undefined,
+      fillOpacity,
     };
   };
 
   const onEachSeccion = (feature: GeoFeature, layer: L.Layer) => {
     const seccionNum = Number(feature.properties.seccion);
     const info = datos[seccionNum];
+    const estiloBase = getEstiloSeccion(seccionNum);
 
     layer.on({
       mouseover: (e: L.LeafletMouseEvent) => {
         const l = e.target as L.Path;
-        l.setStyle({ weight: 2, color: '#00D4FF', fillOpacity: 0.9 });
+        l.setStyle({ weight: 2.5, color: '#00D4FF', fillOpacity: 0.9 });
       },
       mouseout: (e: L.LeafletMouseEvent) => {
         const l = e.target as L.Path;
-        l.setStyle({ weight: 1, color: '#1E293B', fillOpacity: 0.6 });
+        l.setStyle(estiloBase);
       }
     });
 
@@ -77,7 +93,6 @@ const MapaSecciones: React.FC<MapaSeccionesProps> = ({ datos }) => {
     `);
   };
 
-  const umbralSegura = ORION_CONFIG.electoral.umbralSegura;
   const umbralRiesgo = ORION_CONFIG.electoral.umbralRiesgo;
 
   return (
@@ -106,27 +121,53 @@ const MapaSecciones: React.FC<MapaSeccionesProps> = ({ datos }) => {
 
       <div style={{
         position: 'absolute', bottom: '15px', right: '15px',
-        background: 'rgba(15, 23, 42, 0.9)', padding: '10px 14px',
-        borderRadius: '10px', boxShadow: '0 4px 12px rgba(0,0,0,0.3)',
-        fontSize: '11px', zIndex: 1000, minWidth: '140px', color: 'white',
+        background: 'rgba(15, 23, 42, 0.92)', padding: '10px 12px',
+        borderRadius: '10px', boxShadow: '0 4px 12px rgba(0,0,0,0.35)',
+        fontSize: '11px', zIndex: 1000, minWidth: '175px', color: 'white',
         border: '1px solid #334155'
       }}>
-        <div style={{ fontWeight: 'bold', marginBottom: '8px', color: '#00D4FF', fontSize: '12px' }}>
-          🗳️ Estado Electoral
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+          <span style={{ fontWeight: 'bold', color: '#00D4FF', fontSize: '12px' }}>🗳️ Estado Electoral</span>
+          {filtroRiesgo !== 'todos' && (
+            <button
+              type="button"
+              onClick={() => setFiltroRiesgo('todos')}
+              style={{ background: 'none', border: 'none', color: '#94A3B8', fontSize: '10px', cursor: 'pointer', textDecoration: 'underline', padding: 0 }}
+            >
+              Ver todas
+            </button>
+          )}
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
-          <span style={{ display: 'inline-block', width: '12px', height: '12px', background: '#10B981', borderRadius: '3px' }}></span>
-          <span><b>Segura</b> (≥{umbralSegura}%)</span>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
-          <span style={{ display: 'inline-block', width: '12px', height: '12px', background: '#F59E0B', borderRadius: '3px' }}></span>
-          <span><b>Disputa</b> ({umbralRiesgo}-{umbralSegura - 1}%)</span>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <span style={{ display: 'inline-block', width: '12px', height: '12px', background: '#F43F5E', borderRadius: '3px' }}></span>
-          <span><b>Riesgo</b> (&lt;{umbralRiesgo}%)</span>
-        </div>
+
+        {[
+          { key: 'bajo' as const, label: 'Segura', rango: `≥${umbralSegura}%`, color: '#10B981' },
+          { key: 'medio' as const, label: 'Disputa', rango: `${umbralRiesgo}-${umbralSegura - 1}%`, color: '#F59E0B' },
+          { key: 'alto' as const, label: 'Riesgo', rango: `<${umbralRiesgo}%`, color: '#F43F5E' },
+        ].map((item) => {
+          const activo = filtroRiesgo === item.key;
+          return (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => setFiltroRiesgo(activo ? 'todos' : item.key)}
+              style={{
+                width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                gap: '8px', marginBottom: '4px', padding: '5px 6px', borderRadius: '6px',
+                border: activo ? `1px solid ${item.color}` : '1px solid transparent',
+                background: activo ? 'rgba(255,255,255,0.1)' : 'transparent',
+                color: 'white', cursor: 'pointer', fontSize: '11px', textAlign: 'left',
+              }}
+            >
+              <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <span style={{ display: 'inline-block', width: '11px', height: '11px', background: item.color, borderRadius: '3px' }} />
+                <span><b>{item.label}</b> ({item.rango})</span>
+              </span>
+              <strong style={{ color: item.color }}>{conteo[item.key]}</strong>
+            </button>
+          );
+        })}
       </div>
+
     </div>
   );
 };
