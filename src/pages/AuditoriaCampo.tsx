@@ -256,7 +256,7 @@ export default function AuditoriaCampo() {
 
       <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
         <div style={{ flex: 3, position: 'relative' }}>
-          <MapContainer center={[20.05, -98.36]} zoom={12} style={{ height: '100%', width: '100%', background: '#0F172A' }}>
+          <MapContainer center={[20.05, -99.34]} zoom={12} style={{ height: '100%', width: '100%', background: '#0F172A' }}>
             <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
             <ControlVuelo pines={encuestasFiltradas} />
             <BotonMiUbicacion />
