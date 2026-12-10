@@ -50,8 +50,15 @@ export const ORION_CONFIG = {
     anioProyeccion: Number(env.VITE_ANIO_PROYECCION || 2027),
     umbralSegura: Number(env.VITE_UMBRAL_SEGURA || 45),
     umbralRiesgo: Number(env.VITE_UMBRAL_RIESGO || 30),
-    partidoOpositor: env.VITE_PARTIDO_OPOSITOR || 'morena',
+    partidoCliente: env.VITE_PARTIDO_CLIENTE?.trim().toLowerCase() || '',
+    partidoReferencia: env.VITE_PARTIDO_REFERENCIA?.trim().toLowerCase() || '',
+    partidoOpositor: (
+      env.VITE_PARTIDO_REFERENCIA ||
+      env.VITE_PARTIDO_OPOSITOR ||
+      ''
+    ).trim().toLowerCase(),
   },
+
 
   legal: legalEnv,
 
