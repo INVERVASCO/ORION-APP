@@ -32,7 +32,7 @@ const MapaSecciones: React.FC<MapaSeccionesProps> = ({ datos }) => {
     const seccionNum = Number(seccion);
     const info = datos[seccionNum];
     let color = '#475569';
-    let fillOpacity = 0.25;
+    let fillOpacity = 0.27;
 
     if (info) {
       if (info.riesgo === 'alto') color = '#F43F5E';
