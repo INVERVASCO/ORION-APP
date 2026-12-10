@@ -34,10 +34,14 @@ export const ORION_CONFIG = {
   precioLicencia: env.VITE_PRECIO_LICENCIA || '450,000',
 
   territorio: {
+    centroLat: Number(env.VITE_MAPA_LAT || 20.05),
+    centroLng: Number(env.VITE_MAPA_LNG || -99.34),
+    zoomInicial: Number(env.VITE_MAPA_ZOOM || 12),
     activo: env.VITE_TERRITORIO_ACTIVO !== 'false',
     nombreNivel1: env.VITE_TERRITORIO_N1 || 'Barrio/Colonia',
     nombreNivel2: env.VITE_TERRITORIO_N2 || 'Sección Electoral',
     usaSecciones: env.VITE_TERRITORIO_SECCIONES !== 'false',
+  
   },
 
   electoral: {
