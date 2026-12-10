@@ -88,8 +88,8 @@ const MapaSecciones: React.FC<MapaSeccionesProps> = ({ datos }) => {
       `}</style>
 
       <MapContainer 
-        center={[20.05, -99.34]} 
-        zoom={11} 
+       center={[ORION_CONFIG.territorio.centroLat, ORION_CONFIG.territorio.centroLng]} 
+        zoom={ORION_CONFIG.territorio.zoomInicial}
         style={{ height: '100%', width: '100%', background: '#0F172A' }}
       >
         <TileLayer
