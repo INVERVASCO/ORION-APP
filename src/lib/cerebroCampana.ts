@@ -20,7 +20,10 @@ export interface ContextoCampana {
   fechaActual: string;
 }
 
-export async function recolectarContextoCampana(partidoObjetivo: string = 'todos'): Promise<ContextoCampana> {
+export async function recolectarContextoCampana(
+  partidoObjetivo: string = ORION_CONFIG.electoral.partidoCliente || 'todos'
+): Promise<ContextoCampana> {
+
   const hoy = new Date();
   const fechaISO = hoy.toISOString().split('T')[0];
   const fecha30DiasAtras = new Date(hoy.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
@@ -73,12 +76,12 @@ export async function recolectarContextoCampana(partidoObjetivo: string = 'todos
   const topBarrios = [...barriosConDatos].sort((a, b) => b.capturas - a.capturas).slice(0, 5);
   const barriosDesatendidos = [...barriosConDatos].filter((b) => b.capturas < 5 && b.activistas < 2).sort((a, b) => a.capturas - b.capturas).slice(0, 5);
 
-  const getVotos = (res: any[]) => {
-    return res.reduce((sum, r) => {
+  const getVotos = (res: any[]) =>
+    res.reduce((sum, r) => {
       if (partidoObjetivo === 'todos') return sum + (Number(r.total_votos) || 0);
       if (partidoObjetivo === 'oposicion') {
-        const partidoOpositor = ORION_CONFIG.electoral.partidoOpositor?.toLowerCase() || 'morena';
-        return sum + ((Number(r.total_votos) || 0) - (Number(r[partidoOpositor]) || 0));
+        if (!refPartido) return sum;
+        return sum + Math.max(0, (Number(r.total_votos) || 0) - (Number(r[refPartido]) || 0));
       }
       return sum + (Number(r[partidoObjetivo]) || 0);
     }, 0);
@@ -91,12 +94,17 @@ export async function recolectarContextoCampana(partidoObjetivo: string = 'todos
   const seccionesCriticas: Array<{ seccion: number; pctProyeccion: number; votos: number }> = [];
 
   secciones.forEach((sec: any) => {
-    const res2018 = resultados.filter((r: any) => r.seccion === sec.numero_seccion && r.anio === 2018);
-    const res2024 = resultados.filter((r: any) => r.seccion === sec.numero_seccion && r.anio === 2024);
+    const numSeccion = Number(sec.numero_seccion);
+    if (!numSeccion) return;
+
+    const res2018 = resultados.filter((r: any) => Number(r.seccion) === numSeccion && Number(r.anio) === 2018);
+    const res2024 = resultados.filter((r: any) => Number(r.seccion) === numSeccion && Number(r.anio) === 2024);
 
     const votos2018 = getVotos(res2018);
     const votos2024 = getVotos(res2024);
-    const lista2024 = res2024.reduce((s: number, r: any) => s + (r.lista_nominal || 0), 0);
+    const lista2024 = res2024.reduce((s: number, r: any) => s + (Number(r.lista_nominal) || 0), 0);
+    if (lista2024 <= 0) return;
+
 
     let proyeccionVotos = votos2024;
     if (votos2018 > 0) {
@@ -119,7 +127,7 @@ export async function recolectarContextoCampana(partidoObjetivo: string = 'todos
     if (pctProyeccion >= ORION_CONFIG.electoral.umbralSegura) seguras++;
     else if (pctProyeccion < ORION_CONFIG.electoral.umbralRiesgo) {
       riesgo++;
-      seccionesCriticas.push({ seccion: sec.numero_seccion, pctProyeccion, votos: proyeccionVotos });
+    seccionesCriticas.push({ seccion: numSeccion, pctProyeccion, votos: proyeccionVotos });
     } else disputa++;
   });
 
@@ -189,7 +197,7 @@ export function formatearContextoParaIA(ctx: ContextoCampana): string {
   lineas.push(`• Gastos: $${ctx.resumenGeneral.totalGastos}`);
   lineas.push('');
   lineas.push(`🎯 PRONÓSTICO ELECTORAL ${ORION_CONFIG.electoral.anioProyeccion}:`);
-  lineas.push(`• Votos proyectados: ${ctx.pronostico.votosProyectados.toLocaleString()}`);
+  lineas.push(`• Votos proyectados: ${ctx.pronostico.votosProyectados.toLocaleString('es-MX')}`);
   lineas.push(`• Secciones seguras: ${ctx.pronostico.seccionesSeguras}`);
   lineas.push(`• Secciones en disputa: ${ctx.pronostico.seccionesDisputa}`);
   lineas.push(`• Secciones en riesgo: ${ctx.pronostico.seccionesRiesgo}`);
