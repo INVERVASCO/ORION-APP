@@ -88,7 +88,7 @@ const MapaSecciones: React.FC<MapaSeccionesProps> = ({ datos }) => {
       `}</style>
 
       <MapContainer 
-        center={[20.05, -98.36]} 
+        center={[20.05, -99.34]} 
         zoom={11} 
         style={{ height: '100%', width: '100%', background: '#0F172A' }}
       >
