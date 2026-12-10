@@ -37,29 +37,56 @@ export async function invocarDeepSeek(
   { temperature = 0.4, model = 'deepseek-chat' }: DeepSeekOptions = {}
 ): Promise<string> {
   try {
-    // 🛡️ VALIDACIÓN DE SESIÓN (Evita el error 401)
+    // 1. Obtenemos la sesión actual del usuario
     const { data: { session }, error: sessionError } = await supabase.auth.getSession();
     if (sessionError || !session) {
       throw new Error("Tu sesión ha expirado. Por favor, recarga la página o inicia sesión de nuevo.");
     }
 
-    // 🛡️ Sanitizamos todos los mensajes para garantizar CERO PII
     const mensajesSanitizados = messages.map(m => ({
       ...m,
       content: sanitizarPromptZeroPII(m.content)
     }));
 
-    const { data, error } = await supabase.functions.invoke('deepseek-chat', {
-      body: { model, messages: mensajesSanitizados, temperature },
+    // 2. 🚀 HACEMOS LA PETICIÓN DIRECTA CON FETCH (Bypasseando el SDK)
+    const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/deepseek-chat`;
+    
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        // Ponemos la llave pública en 'apikey'
+        'apikey': import.meta.env.VITE_SUPABASE_ANON_KEY,
+        // Ponemos el token del usuario en 'Authorization'
+        'Authorization': `Bearer ${session.access_token}`
+      },
+      body: JSON.stringify({ 
+        model, 
+        messages: mensajesSanitizados, 
+        temperature 
+      }),
     });
 
-    if (error) throw new Error(error.message || 'Error al invocar la Edge Function');
+    // 3. Manejo de errores
+    if (!response.ok) {
+      if (response.status === 401) {
+        throw new Error("Error 401: Supabase rechazó la llave. Revisa tus variables de entorno en Vercel.");
+      }
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.error || `Error en el servidor (Status: ${response.status})`);
+    }
+
+    const data = await response.json();
+    
+    // 4. Extraemos la respuesta (el formato de retorno de tu Edge Function)
     const payload = data?.data ?? data;
-    if (data?.ok === false) throw new Error(data?.error || 'Error del proxy de DeepSeek');
     if (payload?.error) throw new Error(typeof payload.error === 'string' ? payload.error : JSON.stringify(payload.error));
+    
     const contenido = payload?.choices?.[0]?.message?.content;
     if (!contenido) throw new Error('Respuesta vacía del modelo.');
+    
     return contenido;
+
   } catch (err: any) {
     console.error('[DeepSeek] Error:', err);
     throw new Error(err.message || 'Error desconocido al conectar con la IA.');
