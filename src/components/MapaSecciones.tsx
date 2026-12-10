@@ -1,4 +1,3 @@
-import React from 'react';
 import React, { useState } from 'react';
 import { MapContainer, TileLayer, GeoJSON } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -93,7 +92,9 @@ const MapaSecciones: React.FC<MapaSeccionesProps> = ({ datos }) => {
     `);
   };
 
+  const umbralSegura = ORION_CONFIG.electoral.umbralSegura;
   const umbralRiesgo = ORION_CONFIG.electoral.umbralRiesgo;
+
 
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%', borderRadius: '12px', overflow: 'hidden' }}>
