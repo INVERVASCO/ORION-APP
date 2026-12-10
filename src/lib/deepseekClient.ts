@@ -37,6 +37,19 @@ export async function invocarDeepSeek(
   messages: DeepSeekMessage[],
   { temperature = 0.4, model = 'deepseek-chat' }: DeepSeekOptions = {}
 ): Promise<string> {
+        try {
+        // 🛡️ VALIDACIÓN DE SESIÓN (Evita el error 401)
+        const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+        if (sessionError || !session) {
+          throw new Error("Tu sesión ha expirado. Por favor, recarga la página o inicia sesión de nuevo.");
+        }
+
+        // 🛡️ Sanitizamos todos los mensajes para garantizar CERO PII
+        const mensajesSanitizados = messages.map(m => ({
+          ...m,
+          content: sanitizarPromptZeroPII(m.content)
+        }));
+        // ... el resto del código sigue igual
   try {
     // 🛡️ Sanitizamos todos los mensajes para garantizar CERO PII
     const mensajesSanitizados = messages.map(m => ({
