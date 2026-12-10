@@ -86,7 +86,10 @@ export default function Dashboard() {
           const getVotos = (res: any[]) => {
             return res.reduce((sum, r) => {
               if (partidoObjetivo === 'todos') return sum + (Number(r.total_votos) || 0);
-              if (partidoObjetivo === 'oposicion') return sum + ((Number(r.total_votos) || 0) - (Number(r.morena) || 0));
+              if (partidoObjetivo === 'oposicion') {
+  const rival = ORION_CONFIG.electoral.partidoOpositor;
+  return sum + ((Number(r.total_votos) || 0) - (Number(r[rival]) || 0));
+}
               return sum + (Number(r[partidoObjetivo]) || 0);
             }, 0);
           };
