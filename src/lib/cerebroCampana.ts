@@ -85,7 +85,6 @@ export async function recolectarContextoCampana(
       }
       return sum + (Number(r[partidoObjetivo]) || 0);
     }, 0);
-  };
 
   let votosProyectados = 0;
   let seguras = 0;
