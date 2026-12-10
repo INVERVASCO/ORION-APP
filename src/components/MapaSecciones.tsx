@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { MapContainer, TileLayer, GeoJSON, useMap } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
-import { Crosshair } from 'lucide-react'; // 🚀 Importamos el ícono del botón
+import { Crosshair } from 'lucide-react';
 import { ORION_CONFIG } from '../lib/config';
 
 import geoData from '../assets/secciones_tula.json';
@@ -19,13 +19,11 @@ interface GeoFeature {
   [key: string]: any;
 }
 
-// 🚀 COMPONENTE: Botón flotante para regresar al centro del mapa
 function BotonCentrarMapa() {
   const map = useMap();
 
   const regresarAlCentro = (e: React.MouseEvent) => {
     e.stopPropagation();
-    // Vuela hacia las coordenadas configuradas (Tula) con zoom 12
     map.flyTo(
       [ORION_CONFIG.territorio.centroLat, ORION_CONFIG.territorio.centroLng], 
       ORION_CONFIG.territorio.zoomInicial, 
@@ -65,15 +63,18 @@ const MapaSecciones: React.FC<MapaSeccionesProps> = ({ datos }) => {
   const getEstiloSeccion = (seccion: number): L.PathOptions => {
     const seccionNum = Number(seccion);
     const info = datos[seccionNum];
-    let color = '#475569';
-    let fillOpacity = 0.3; // Un poco más visible por defecto
+    
+    // 🚀 COLORES NEÓN (Cyberpunk / War Room)
+    let color = '#475569'; 
+    let fillOpacity = 0.4;
 
     if (info) {
-      if (info.riesgo === 'alto') color = '#F43F5E';
-      else if (info.riesgo === 'medio') color = '#F59E0B';
-      else if (info.riesgo === 'bajo') color = '#10B981';
+      // Verde Menta Neón, Amarillo Oro, Rojo Carmesí
+      if (info.riesgo === 'alto') color = '#FF0055'; 
+      else if (info.riesgo === 'medio') color = '#FFB800'; 
+      else if (info.riesgo === 'bajo') color = '#00FF9D'; 
 
-      const intensidad = 0.4 + Math.min(Math.max(info.pct, 0), 70) / 140;
+      const intensidad = 0.4 + Math.min(Math.max(info.pct, 0), 70) / 150;
       const atenuada = filtroRiesgo !== 'todos' && info.riesgo !== filtroRiesgo;
       fillOpacity = atenuada ? 0.1 : intensidad;
     }
@@ -82,9 +83,9 @@ const MapaSecciones: React.FC<MapaSeccionesProps> = ({ datos }) => {
 
     return {
       fillColor: color,
-      weight: oculta ? 1 : 2, // Líneas un poco más gruesas para resaltar
-      opacity: oculta ? 0.3 : 1,
-      color: '#0F172A', // Borde oscuro para contrastar con el mapa
+      weight: oculta ? 0.5 : 2, 
+      opacity: oculta ? 0.2 : 1,
+      color: oculta ? '#1E293B' : '#FFFFFF', // Borde blanco brillante para las activas
       dashArray: oculta ? '3' : undefined,
       fillOpacity,
     };
@@ -98,7 +99,8 @@ const MapaSecciones: React.FC<MapaSeccionesProps> = ({ datos }) => {
     layer.on({
       mouseover: (e: L.LeafletMouseEvent) => {
         const l = e.target as L.Path;
-        l.setStyle({ weight: 3, color: '#00D4FF', fillOpacity: 0.9 });
+        // Efecto Hover: Borde blanco puro y relleno casi sólido
+        l.setStyle({ weight: 3, color: '#FFFFFF', fillOpacity: 0.9 });
         l.bringToFront();
       },
       mouseout: (e: L.LeafletMouseEvent) => {
@@ -113,7 +115,7 @@ const MapaSecciones: React.FC<MapaSeccionesProps> = ({ datos }) => {
         <hr style="margin: 6px 0; border: 0; border-top: 1px solid #eee;" />
         ${info ? `
           <div style="margin-bottom: 4px;"><b>Proyección:</b> ${info.pct.toFixed(1)}%</div>
-          <div style="margin-bottom: 10px;"><b>Riesgo:</b> <span style="color: ${info.riesgo === 'alto' ? '#EF4444' : info.riesgo === 'medio' ? '#F59E0B' : '#10B981'}; font-weight: bold;">
+          <div style="margin-bottom: 10px;"><b>Riesgo:</b> <span style="color: ${info.riesgo === 'alto' ? '#FF0055' : info.riesgo === 'medio' ? '#FFB800' : '#00FF9D'}; font-weight: bold;">
             ${info.riesgo.toUpperCase()}
           </span></div>
           <div style="display: flex; flex-direction: column; gap: 6px;">
@@ -133,18 +135,28 @@ const MapaSecciones: React.FC<MapaSeccionesProps> = ({ datos }) => {
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%', borderRadius: '12px', overflow: 'hidden' }}>
       
-      {/* 🚀 ELIMINAMOS EL FILTRO INVERT (Porque ahora usamos un mapa oscuro nativo) */}
-      
+      <style>{`
+        /* 🚀 EL TRUCO MÁGICO: Filtro solo para el mapa base (OpenStreetMap) */
+        .mapa-oscuro {
+          filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%);
+        }
+        /* Efecto de brillo (Glow) para los polígonos */
+        .leaflet-interactive {
+          filter: drop-shadow(0px 0px 4px rgba(255, 255, 255, 0.3));
+        }
+      `}</style>
+
       <MapContainer 
         center={[ORION_CONFIG.territorio.centroLat, ORION_CONFIG.territorio.centroLng]} 
         zoom={ORION_CONFIG.territorio.zoomInicial}
-        zoomControl={false} // 🚀 Quitamos los botones + y - de arriba a la izquierda
-        style={{ height: '100%', width: '100%', background: '#0F172A' }}
+        zoomControl={false}
+        style={{ height: '100%', width: '100%', background: '#0B1120' }} // Fondo ultra oscuro
       >
-        {/* 🚀 MAPA OSCURO NATIVO (CartoDB Dark Matter) */}
+        {/* 🚀 Usamos OpenStreetMap normal, pero le aplicamos la clase 'mapa-oscuro' */}
         <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
-          url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          className="mapa-oscuro" // <--- Aquí está la magia
         />
         
         <GeoJSON 
@@ -154,16 +166,14 @@ const MapaSecciones: React.FC<MapaSeccionesProps> = ({ datos }) => {
           onEachFeature={onEachSeccion}
         />
 
-        {/* 🚀 AÑADIMOS EL BOTÓN DE RECENTRADO */}
         <BotonCentrarMapa />
       </MapContainer>
 
-      {/* Leyenda (Se mantiene igual, solo ajusté un poco el diseño para que se vea como un panel de cristal) */}
+      {/* Leyenda de colores actualizada con los Neones */}
       <div style={{
         position: 'absolute', bottom: '20px', right: '20px',
-        background: 'rgba(15, 23, 42, 0.85)', backdropFilter: 'blur(8px)', // Efecto cristal
-        padding: '12px 15px',
-        borderRadius: '12px', boxShadow: '0 8px 20px rgba(0,0,0,0.5)',
+        background: 'rgba(15, 23, 42, 0.85)', backdropFilter: 'blur(8px)',
+        padding: '12px 15px', borderRadius: '12px', boxShadow: '0 8px 20px rgba(0,0,0,0.5)',
         fontSize: '11px', zIndex: 1000, minWidth: '185px', color: 'white',
         border: '1px solid #334155'
       }}>
@@ -181,9 +191,9 @@ const MapaSecciones: React.FC<MapaSeccionesProps> = ({ datos }) => {
         </div>
 
         {[
-          { key: 'bajo' as const, label: 'Segura', rango: `≥${umbralSegura}%`, color: '#10B981' },
-          { key: 'medio' as const, label: 'Disputa', rango: `${umbralRiesgo}-${umbralSegura - 1}%`, color: '#F59E0B' },
-          { key: 'alto' as const, label: 'Riesgo', rango: `<${umbralRiesgo}%`, color: '#F43F5E' },
+          { key: 'bajo' as const, label: 'Segura', rango: `≥${umbralSegura}%`, color: '#00FF9D' },
+          { key: 'medio' as const, label: 'Disputa', rango: `${umbralRiesgo}-${umbralSegura - 1}%`, color: '#FFB800' },
+          { key: 'alto' as const, label: 'Riesgo', rango: `<${umbralRiesgo}%`, color: '#FF0055' },
         ].map((item) => {
           const activo = filtroRiesgo === item.key;
           return (
@@ -195,7 +205,7 @@ const MapaSecciones: React.FC<MapaSeccionesProps> = ({ datos }) => {
                 width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                 gap: '8px', marginBottom: '4px', padding: '6px 8px', borderRadius: '6px',
                 border: activo ? `1px solid ${item.color}` : '1px solid transparent',
-                background: activo ? `${item.color}22` : 'transparent', // Fondo sutil del color
+                background: activo ? `${item.color}22` : 'transparent',
                 color: 'white', cursor: 'pointer', fontSize: '11px', textAlign: 'left',
                 transition: 'all 0.2s'
               }}
@@ -204,7 +214,7 @@ const MapaSecciones: React.FC<MapaSeccionesProps> = ({ datos }) => {
                 <span style={{ display: 'inline-block', width: '10px', height: '10px', background: item.color, borderRadius: '50%', boxShadow: `0 0 8px ${item.color}` }} />
                 <span><b>{item.label}</b> <span style={{ color: '#94A3B8' }}>({item.rango})</span></span>
               </span>
-              <strong style={{ color: item.color, fontSize: '13px' }}>{conteo[item.key]}</strong>
+              <strong style={{ color: item.color, fontSize: '13px', textShadow: `0 0 5px ${item.color}80` }}>{conteo[item.key]}</strong>
             </button>
           );
         })}
