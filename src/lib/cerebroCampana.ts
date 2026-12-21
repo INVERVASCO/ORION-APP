@@ -20,33 +20,43 @@ export interface ContextoCampana {
   fechaActual: string;
 }
 
-export async function recolectarContextoCampana(
-  partidoObjetivo: string = ORION_CONFIG.electoral.partidoCliente || 'todos'
-): Promise<ContextoCampana> {
-
+export async function recolectarContextoCampana(partidoObjetivo: string = 'todos'): Promise<ContextoCampana> {
   const hoy = new Date();
   const fechaISO = hoy.toISOString().split('T')[0];
   const fecha30DiasAtras = new Date(hoy.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
 
-  // Llamada a la RPC para evitar el límite de 1,000 filas
-  const { data: metricasRPC } = await supabase.rpc('obtener_metricas_campana');
+  // Llamada segura a RPC con respaldo automático
+  let metricasRPC: any = null;
+  const { data: rpcCampana, error: errCampana } = await supabase.rpc('obtener_metricas_campana');
+  if (!errCampana && rpcCampana) {
+    metricasRPC = rpcCampana;
+  } else {
+    const { data: rpcDash } = await supabase.rpc('obtener_metricas_dashboard');
+    if (rpcDash) {
+      metricasRPC = {
+        total_personas: rpcDash.totalPersonas,
+        total_funcionarios: rpcDash.totalFuncionarios,
+      };
+    }
+  }
 
   const [
-    barriosMetricasRes, problematicasRes, promesasRes, 
+    personasRes, activismoRes, problematicasRes, promesasRes, 
     eventosRes, barriosRes, seccionesRes, resultadosRes, inteligenciaRes
   ] = await Promise.all([
-    // 🚀 USAMOS LAS VISTAS (Evita el límite de 1,000 filas)
-    supabase.from('vista_metricas_barrios').select('*'),
+    supabase.from('personas').select('barrio_colonia_id').limit(50000),
+    supabase.from('activismo').select('barrio_colonia_id').limit(50000),
     supabase.from('problematicas').select('tipo, barrio_colonia_id, created_at, barrios_colonias(nombre)').gte('created_at', fecha30DiasAtras),
     supabase.from('promesas').select('titulo, estado, barrio_colonia_id, barrios_colonias(nombre)').in('estado', ['prometida', 'planeacion', 'gestion', 'ejecucion']),
     supabase.from('eventos').select('nombre, fecha, lugar').gte('fecha', fechaISO).order('fecha', { ascending: true }).limit(5),
     supabase.from('barrios_colonias').select('id, nombre'),
     supabase.from('secciones_electorales').select('id, numero_seccion, barrio_colonia_id'),
-    supabase.from('vista_resultados_seccion').select('*').eq('tipo_eleccion', 'Presidencial'), // 🚀 USAMOS LA VISTA
+    supabase.from('resultados_casilla').select('*').eq('tipo_eleccion', 'Presidencial').limit(10000),
     supabase.from('inteligencia_competitiva').select('tipo_actividad, descripcion, fecha').gte('fecha', fecha30DiasAtras).order('fecha', { ascending: false }).limit(10),
   ]);
 
-  const barriosMetricas = barriosMetricasRes.data || [];
+  const personas = personasRes.data || [];
+  const activismo = activismoRes.data || [];
   const problematicas = problematicasRes.data || [];
   const promesas = promesasRes.data || [];
   const eventos = eventosRes.data || [];
@@ -58,10 +68,12 @@ export async function recolectarContextoCampana(
   const capturasPorBarrio: Record<string, number> = {};
   const activistasPorBarrio: Record<string, number> = {};
 
-  // 🚀 LLENAMOS LOS DICCIONARIOS DIRECTAMENTE DESDE LA VISTA
-  barriosMetricas.forEach((b: any) => {
-    capturasPorBarrio[b.barrio_colonia_id] = b.total_capturas;
-    activistasPorBarrio[b.barrio_colonia_id] = b.total_activistas;
+  personas.forEach((p: any) => {
+    if (p.barrio_colonia_id) capturasPorBarrio[p.barrio_colonia_id] = (capturasPorBarrio[p.barrio_colonia_id] || 0) + 1;
+  });
+
+  activismo.forEach((a: any) => {
+    if (a.barrio_colonia_id) activistasPorBarrio[a.barrio_colonia_id] = (activistasPorBarrio[a.barrio_colonia_id] || 0) + 1;
   });
 
   const barriosConDatos = barrios.map((b: any) => ({
@@ -73,15 +85,16 @@ export async function recolectarContextoCampana(
   const topBarrios = [...barriosConDatos].sort((a, b) => b.capturas - a.capturas).slice(0, 5);
   const barriosDesatendidos = [...barriosConDatos].filter((b) => b.capturas < 5 && b.activistas < 2).sort((a, b) => a.capturas - b.capturas).slice(0, 5);
 
-  const getVotos = (res: any[]) =>
-    res.reduce((sum, r) => {
+  const getVotos = (res: any[]) => {
+    return res.reduce((sum, r) => {
       if (partidoObjetivo === 'todos') return sum + (Number(r.total_votos) || 0);
       if (partidoObjetivo === 'oposicion') {
-        if (!refPartido) return sum;
-        return sum + Math.max(0, (Number(r.total_votos) || 0) - (Number(r[refPartido]) || 0));
+        const partidoOpositor = ORION_CONFIG.electoral.partidoOpositor?.toLowerCase() || 'morena';
+        return sum + ((Number(r.total_votos) || 0) - (Number(r[partidoOpositor]) || 0));
       }
       return sum + (Number(r[partidoObjetivo]) || 0);
     }, 0);
+  };
 
   let votosProyectados = 0;
   let seguras = 0;
@@ -90,17 +103,12 @@ export async function recolectarContextoCampana(
   const seccionesCriticas: Array<{ seccion: number; pctProyeccion: number; votos: number }> = [];
 
   secciones.forEach((sec: any) => {
-    const numSeccion = Number(sec.numero_seccion);
-    if (!numSeccion) return;
-
-    const res2018 = resultados.filter((r: any) => Number(r.seccion) === numSeccion && Number(r.anio) === 2018);
-    const res2024 = resultados.filter((r: any) => Number(r.seccion) === numSeccion && Number(r.anio) === 2024);
+    const res2018 = resultados.filter((r: any) => r.seccion === sec.numero_seccion && r.anio === 2018);
+    const res2024 = resultados.filter((r: any) => r.seccion === sec.numero_seccion && r.anio === 2024);
 
     const votos2018 = getVotos(res2018);
     const votos2024 = getVotos(res2024);
-    const lista2024 = res2024.reduce((s: number, r: any) => s + (Number(r.lista_nominal) || 0), 0);
-    if (lista2024 <= 0) return;
-
+    const lista2024 = res2024.reduce((s: number, r: any) => s + (r.lista_nominal || 0), 0);
 
     let proyeccionVotos = votos2024;
     if (votos2018 > 0) {
@@ -123,7 +131,7 @@ export async function recolectarContextoCampana(
     if (pctProyeccion >= ORION_CONFIG.electoral.umbralSegura) seguras++;
     else if (pctProyeccion < ORION_CONFIG.electoral.umbralRiesgo) {
       riesgo++;
-    seccionesCriticas.push({ seccion: numSeccion, pctProyeccion, votos: proyeccionVotos });
+      seccionesCriticas.push({ seccion: sec.numero_seccion, pctProyeccion, votos: proyeccionVotos });
     } else disputa++;
   });
 
@@ -193,7 +201,7 @@ export function formatearContextoParaIA(ctx: ContextoCampana): string {
   lineas.push(`• Gastos: $${ctx.resumenGeneral.totalGastos}`);
   lineas.push('');
   lineas.push(`🎯 PRONÓSTICO ELECTORAL ${ORION_CONFIG.electoral.anioProyeccion}:`);
-  lineas.push(`• Votos proyectados: ${ctx.pronostico.votosProyectados.toLocaleString('es-MX')}`);
+  lineas.push(`• Votos proyectados: ${ctx.pronostico.votosProyectados.toLocaleString()}`);
   lineas.push(`• Secciones seguras: ${ctx.pronostico.seccionesSeguras}`);
   lineas.push(`• Secciones en disputa: ${ctx.pronostico.seccionesDisputa}`);
   lineas.push(`• Secciones en riesgo: ${ctx.pronostico.seccionesRiesgo}`);
