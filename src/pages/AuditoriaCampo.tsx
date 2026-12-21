@@ -109,11 +109,28 @@ export default function AuditoriaCampo() {
   useEffect(() => {
     const fetchDatos = async () => {
       setLoading(true);
-      const { data: encuestasData } = await supabase
+      const ahora = new Date();
+      const inicioHoy = new Date(ahora);
+      inicioHoy.setHours(0, 0, 0, 0);
+      const inicioAyer = new Date(inicioHoy);
+      inicioAyer.setDate(inicioAyer.getDate() - 1);
+      const hace30Dias = new Date(inicioHoy);
+      hace30Dias.setDate(hace30Dias.getDate() - 30);
+
+      let query = supabase
         .from('encuestas')
         .select(`id, latitud, longitud, created_at, encuestador_id, barrio_colonia_id, precision_gps, barrios_colonias(nombre, latitud_centro, longitud_centro)`)
-        .not('latitud', 'is', null)
-        .order('created_at', { ascending: false });
+        .not('latitud', 'is', null);
+
+      if (filtroFecha === 'hoy') {
+        query = query.gte('created_at', inicioHoy.toISOString());
+      } else if (filtroFecha === 'ayer') {
+        query = query.gte('created_at', inicioAyer.toISOString()).lt('created_at', inicioHoy.toISOString());
+      } else {
+        query = query.gte('created_at', hace30Dias.toISOString()).limit(1000);
+      }
+
+      const { data: encuestasData } = await query.order('created_at', { ascending: false });
 
       const { data: perfilesData } = await supabase.from('perfiles').select('id, nombre_completo');
 
@@ -162,7 +179,7 @@ export default function AuditoriaCampo() {
       setLoading(false);
     };
     fetchDatos();
-  }, []);
+  }, [filtroFecha]);
 
   const encuestasFiltradas = encuestas.filter(e => {
     let cumpleFecha = true;
@@ -256,7 +273,7 @@ export default function AuditoriaCampo() {
 
       <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
         <div style={{ flex: 3, position: 'relative' }}>
-          <MapContainer center={[20.05, -99.34]} zoom={12} style={{ height: '100%', width: '100%', background: '#0F172A' }}>
+          <MapContainer center={[20.05, -98.36]} zoom={12} style={{ height: '100%', width: '100%', background: '#0F172A' }}>
             <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
             <ControlVuelo pines={encuestasFiltradas} />
             <BotonMiUbicacion />
