@@ -42,11 +42,18 @@ export default function Pronostico() {
     const cargarDatos = async () => {
       setLoading(true);
 
-// Carga ampliada sin el tope de 1,000 filas
-const { data: seccionesData } = await supabase.from('secciones_electorales').select('id, numero_seccion, barrio_colonia_id').limit(10000);
-const { data: resultadosData } = await supabase.from('resultados_casilla').select('*').eq('tipo_eleccion', 'Presidencial').limit(50000);
-const { data: activismoData } = await supabase.from('activismo').select('barrio_colonia_id').limit(50000);
-const { data: personasData } = await supabase.from('personas').select('barrio_colonia_id').limit(50000);
+      const [{ data: seccionesData }, { data: resultadosData }, { data: metricasBarriosData }] = await Promise.all([
+        supabase.from('secciones_electorales').select('id, numero_seccion, barrio_colonia_id'),
+        supabase.from('resultados_casilla').select('*').eq('tipo_eleccion', 'Presidencial'),
+        supabase.from('vista_metricas_barrios').select('barrio_colonia_id, total_capturas, total_activistas'),
+      ]);
+
+      const metricasPorBarrio = new Map<string, { activistas: number; capturas: number }>(
+        (metricasBarriosData || []).map((m: any) => [
+          m.barrio_colonia_id,
+          { activistas: Number(m.total_activistas) || 0, capturas: Number(m.total_capturas) || 0 },
+        ])
+      );
 
       if (!seccionesData || !resultadosData) {
         setLoading(false);
@@ -63,10 +70,7 @@ const { data: personasData } = await supabase.from('personas').select('barrio_co
         const getVotos = (res: any[]) => {
           return res.reduce((sum, r) => {
             if (partidoObjetivo === 'todos') return sum + r.total_votos;
-            if (partidoObjetivo === 'oposicion') {
-  const rival = ORION_CONFIG.electoral.partidoOpositor;
-  return sum + (r.total_votos - (Number(r[rival]) || 0));
-}
+            if (partidoObjetivo === 'oposicion') return sum + (r.total_votos - (Number(r.morena) || 0));
             return sum + (Number(r[partidoObjetivo]) || 0);
           }, 0);
         };
@@ -91,8 +95,9 @@ const { data: personasData } = await supabase.from('personas').select('barrio_co
           tendencia = 'sube';
         }
 
-        const activistasSeccion = activismoData?.filter(a => a.barrio_colonia_id === sec.barrio_colonia_id).length || 0;
-        const capturadosSeccion = personasData?.filter(p => p.barrio_colonia_id === sec.barrio_colonia_id).length || 0;
+        const metricaBarrio = sec.barrio_colonia_id ? metricasPorBarrio.get(sec.barrio_colonia_id) : undefined;
+        const activistasSeccion = metricaBarrio?.activistas || 0;
+        const capturadosSeccion = metricaBarrio?.capturas || 0;
 
         const factorEstructura = Math.min(1 + (activistasSeccion * 0.01), 1.15);
         const factorPadron = Math.min(1 + (capturadosSeccion * 0.005), 1.10);
@@ -174,7 +179,7 @@ const { data: personasData } = await supabase.from('personas').select('barrio_co
           <User size={18} color="#64748B" />
           <select value={partidoObjetivo} onChange={(e) => setPartidoObjetivo(e.target.value)} style={{ padding: '6px', border: 'none', outline: 'none', fontSize: '14px', fontWeight: 'bold', color: '#0A1628', background: 'transparent' }}>
             <option value="todos">Votos Totales (Participación)</option>
-            <option value="oposicion">Voto Opositor (Total - Resto sin partido en el poder)</option>
+            <option value="oposicion">Voto Opositor (Total - MORENA)</option>
             {PARTIDOS_DB.map(p => <option key={p.key} value={p.key}>{p.nombre}</option>)}
           </select>
         </div>
