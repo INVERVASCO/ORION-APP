@@ -1,92 +1,54 @@
 import { supabase } from './supabaseClient';
-import { ORION_CONFIG } from './config';
+import { ORION_CONFIG } from './config'; // 🚀 IMPORTAMOS LA CONFIGURACIÓN
 
 const ORG_NAME = ORION_CONFIG.organizacionNombre;
 
-interface DeepSeekMessage { 
-  role: 'system' | 'user' | 'assistant'; 
-  content: string; 
-}
+interface DeepSeekMessage { role: 'system' | 'user' | 'assistant'; content: string; }
+interface DeepSeekOptions { temperature?: number; model?: string; }
 
-interface DeepSeekOptions { 
-  temperature?: number; 
-  model?: string; 
-}
-
-/**
- * 🛡️ PROTOCOLO ZERO-PII (CUMPLIMIENTO LFPDPPP & AUDITORÍA A-03)
- * Filtra automáticamente cualquier dato personal sensible antes de invocar la API externa.
- */
-export function sanitizarPromptZeroPII(texto: string): string {
-  if (!texto) return '';
-
-  return texto
-    // 1. Teléfonos (10 dígitos o formatos con guiones/espacios)
-    .replace(/\b(\+?52\s?)?(\d{2,3}[-.\s]?\d{3,4}[-.\s]?\d{4})\b/g, '[TELÉFONO_PROTEGIDO]')
-    // 2. Correos electrónicos
-    .replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, '[CORREO_PROTEGIDO]')
-    // 3. Claves de elector (18 caracteres alfanuméricos INE)
-    .replace(/\b[A-Z]{6}\d{8}[A-Z]\d{3}\b/g, '[CLAVE_ELECTOR_PROTEGIDA]')
-    // 4. CURP (18 caracteres)
-    .replace(/\b[A-Z]{4}\d{6}[HM][A-Z]{5}[A-Z0-9]\d\b/g, '[CURP_PROTEGIDO]')
-    // 5. Nombres propios precedidos por etiquetas comunes (C. / Don / Doña / Lic. / Ing. / Hermano / C.P.)
-    .replace(/(?:(?:C\.|Don|Doña|Lic\.|Ing\.|Profr\.|Dra?\.)\s+)([A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?:\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+)*)/g, '[CIUDADANO_PROTEGIDO]');
-}
 export async function invocarDeepSeek(
   messages: DeepSeekMessage[],
   { temperature = 0.4, model = 'deepseek-chat' }: DeepSeekOptions = {}
 ): Promise<string> {
   try {
-    // 1. Obtenemos la sesión actual del usuario
-    const { data: { session }, error: sessionError } = await supabase.auth.getSession();
-    if (sessionError || !session) {
-      throw new Error("Tu sesión ha expirado. Por favor, recarga la página o inicia sesión de nuevo.");
+    let { data: { session } } = await supabase.auth.getSession();
+    const expMs = (session?.expires_at || 0) * 1000;
+    if (!session || expMs < Date.now() + 60_000) {
+      const { data: refreshed } = await supabase.auth.refreshSession();
+      if (refreshed?.session) session = refreshed.session;
     }
 
-    const mensajesSanitizados = messages.map(m => ({
-      ...m,
-      content: sanitizarPromptZeroPII(m.content)
-    }));
+    if (!session?.access_token) {
+      throw new Error('Tu sesión ha expirado. Cierra sesión e inicia de nuevo para usar la IA.');
+    }
 
-    // 2. 🚀 HACEMOS LA PETICIÓN DIRECTA CON FETCH (Bypasseando el SDK)
-    const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/deepseek-chat`;
-    
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        // Ponemos la llave pública en 'apikey'
-        'apikey': import.meta.env.VITE_SUPABASE_ANON_KEY,
-        // Ponemos el token del usuario en 'Authorization'
-        'Authorization': `Bearer ${session.access_token}`
-      },
-      body: JSON.stringify({ 
-        model, 
-        messages: mensajesSanitizados, 
-        temperature 
-      }),
+    const { data, error } = await supabase.functions.invoke('deepseek-chat', {
+      body: { model, messages, temperature },
+      headers: { Authorization: `Bearer ${session.access_token}` },
     });
 
-    // 3. Manejo de errores
-    if (!response.ok) {
-      if (response.status === 401) {
-        throw new Error("Error 401: Supabase rechazó la llave. Revisa tus variables de entorno en Vercel.");
+    if (error) {
+      let detalle = error.message || 'Error al invocar el servicio de IA.';
+      const ctx: any = (error as any).context;
+      if (ctx && typeof ctx.json === 'function') {
+        const bodyErr = await ctx.json().catch(() => null);
+        if (bodyErr?.error) detalle = bodyErr.error;
+      } else if (ctx && typeof ctx.text === 'function') {
+        const textErr = await ctx.text().catch(() => '');
+        if (textErr) detalle = textErr;
       }
-      const errorData = await response.json().catch(() => ({}));
-      throw new Error(errorData.error || `Error en el servidor (Status: ${response.status})`);
+      if (ctx?.status === 401 || /401|no autorizado/i.test(detalle)) {
+        throw new Error(`No autorizado (401): ${detalle}. Verifica que tu sesión esté activa o que tu rol tenga acceso a la Edge Function deepseek-chat.`);
+      }
+      throw new Error(detalle);
     }
 
-    const data = await response.json();
-    
-    // 4. Extraemos la respuesta (el formato de retorno de tu Edge Function)
     const payload = data?.data ?? data;
+    if (data?.ok === false) throw new Error(data?.error || 'Error del proxy de DeepSeek');
     if (payload?.error) throw new Error(typeof payload.error === 'string' ? payload.error : JSON.stringify(payload.error));
-    
     const contenido = payload?.choices?.[0]?.message?.content;
     if (!contenido) throw new Error('Respuesta vacía del modelo.');
-    
     return contenido;
-
   } catch (err: any) {
     console.error('[DeepSeek] Error:', err);
     throw new Error(err.message || 'Error desconocido al conectar con la IA.');
