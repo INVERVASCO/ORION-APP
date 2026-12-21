@@ -93,7 +93,7 @@ export default function AvisoPrivacidad({ visible, onClose, onAceptar, mostrarBo
             <li><strong>Vercel Inc.</strong> (hosting del frontend) — servidores en EE.UU.</li>
             <li><strong>Sentry</strong> (monitoreo de errores) — servidores en EE.UU.</li>
             <li><strong>DeepSeek</strong> (procesamiento de IA) — servidores en la República Popular China.
-              Se envían <strong>respuestas abiertas anonimizadas</strong> (sin nombres ni teléfonos) y métricas agregadas.</li>
+              Se envían <strong>únicamente métricas estadísticas agregadas, conteos por categoría temática/emocional y tendencias territoriales</strong>; no se envían nombres, teléfonos, domicilios ni texto libre de los ciudadanos.</li>
             <li><strong>{legal.proveedorGeocoding}</strong> — recibe las coordenadas GPS para traducirlas a dirección postal.
               Se envían únicamente coordenadas, sin nombre ni otro dato personal.</li>
           </ul>
