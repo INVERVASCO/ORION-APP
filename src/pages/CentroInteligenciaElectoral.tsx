@@ -10,8 +10,7 @@ import { invocarDeepSeek, SYSTEM_PROMPTS } from '../lib/deepseekClient';
 import { recolectarContextoCampana, formatearContextoParaIA } from '../lib/cerebroCampana';
 import type { ContextoCampana } from '../lib/cerebroCampana';
 import { supabase } from '../lib/supabaseClient';
-import ThinkingLoader from '../components/ThinkingLoader'; 
-import { ORION_CONFIG } from '../lib/config';
+import { ORION_CONFIG } from '../lib/config'; // 🚀 IMPORTAMOS LA CONFIGURACIÓN
 
 const TABS = [
   { key: 'SISTEMA', label: 'Sistema Nervioso', icono: '🧠', descripcion: 'Vista completa del cerebro' },
@@ -61,7 +60,7 @@ export default function CentroInteligenciaElectoral() {
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '10px', marginBottom: '20px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '10px', marginBottom: '20px' }}>
         {TABS.map((tab) => (
           <button
             key={tab.key}
@@ -210,11 +209,15 @@ function TabCopiloto() {
   const [error, setError] = useState('');
   const [generandoPDF, setGenerandoPDF] = useState(false);
   const pdfRef = useRef<HTMLDivElement>(null);
+  const estadoRef = useRef<HTMLDivElement>(null);
 
   const generarBriefing = async () => {
     setCargando(true);
     setError('');
     setBriefing('');
+    setTimeout(() => {
+      estadoRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 30);
     try {
       const ctx = await recolectarContextoCampana();
       setContexto(ctx);
@@ -225,7 +228,10 @@ function TabCopiloto() {
       ], { temperature: 0.6 });
       setBriefing(respuesta);
     } catch (err: any) {
-      setError(err.message || 'Error al conectar con la IA.');
+      setError(err.message || 'No se pudo generar el briefing con el servicio de IA.');
+      setTimeout(() => {
+        estadoRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }, 30);
     } finally {
       setCargando(false);
     }
@@ -252,24 +258,40 @@ function TabCopiloto() {
         <span style={{ background: '#E8F5E9', color: '#00A651', padding: '4px 12px', borderRadius: '12px', fontSize: '12px', fontWeight: 'bold' }}>Datos reales en vivo</span>
       </div>
 
-      {!briefing && !cargando && (
-        <div style={{ background: '#F4F6F9', padding: '30px 20px', borderRadius: '10px', marginBottom: '20px', borderLeft: '5px solid #00A651', textAlign: 'center' }}>
-          <Brain size={48} color="#00A651" style={{ marginBottom: '15px', opacity: 0.7 }} />
-          <p style={{ margin: '0 0 8px 0', fontSize: '16px', fontWeight: 'bold', color: '#333' }}>El cerebro está listo para pensar</p>
-          <p style={{ margin: '0 0 20px 0', fontSize: '13px', color: '#666', lineHeight: '1.6' }}>Voy a recolectar datos de las 6 áreas y generar tu briefing estratégico del día.</p>
-          <button onClick={generarBriefing} className="btn-primary" style={{ padding: '12px 28px', fontSize: '15px', display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
-            <Zap size={18} /> Generar Briefing del Día
-          </button>
-        </div>
-      )}
+      <div ref={estadoRef} aria-live="polite">
+        {!briefing && !cargando && (
+          <div style={{ background: '#F4F6F9', padding: '30px 20px', borderRadius: '10px', marginBottom: '20px', borderLeft: '5px solid #00A651', textAlign: 'center' }}>
+            <Brain size={48} color="#00A651" style={{ marginBottom: '15px', opacity: 0.7 }} />
+            <p style={{ margin: '0 0 8px 0', fontSize: '16px', fontWeight: 'bold', color: '#333' }}>El cerebro está listo para pensar</p>
+            <p style={{ margin: '0 0 20px 0', fontSize: '13px', color: '#666', lineHeight: '1.6' }}>Voy a recolectar datos de las 6 áreas y generar tu briefing estratégico del día.</p>
+            <button type="button" onClick={generarBriefing} className="btn-primary" style={{ padding: '12px 28px', fontSize: '15px', display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+              <Zap size={18} /> Generar Briefing del Día
+            </button>
+          </div>
+        )}
 
-      {cargando && (
-        <div style={{ background: '#F4F6F9', borderRadius: '10px', textAlign: 'center' }}>
-          <ThinkingLoader active={true} />
-        </div>
-      )}
+        {cargando && (
+          <div role="status" style={{ background: '#F0FDF4', padding: '36px 20px', borderRadius: '10px', marginBottom: '20px', border: '1px solid #BBF7D0', borderLeft: '5px solid #00A651', textAlign: 'center', color: '#00A651' }}>
+            <Loader2 size={32} className="animate-spin" style={{ marginBottom: '12px', display: 'inline-block' }} />
+            <p style={{ margin: '0 0 6px', fontWeight: 'bold', fontSize: '15px', color: '#0F172A' }}>Recolectando métricas de las 6 áreas y generando briefing...</p>
+            <p style={{ margin: 0, fontSize: '13px', color: '#64748B' }}>Esto puede tardar unos segundos. No cierres esta ventana.</p>
+          </div>
+        )}
 
-      {error && <div style={{ background: '#FFEBEE', padding: '15px', borderRadius: '10px', borderLeft: '4px solid #C62828', color: '#C62828', fontSize: '14px', marginTop: '15px' }}>⚠️ {error}</div>}
+        {error && !cargando && (
+          <div role="alert" style={{ background: '#FFF1F2', padding: '16px', borderRadius: '10px', border: '1px solid #FECDD3', borderLeft: '4px solid #E11D48', color: '#BE123C', fontSize: '14px', marginBottom: '20px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', fontWeight: '600' }}>
+              <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: '2px' }} />
+              <span>No se pudo generar el briefing: {error}</span>
+            </div>
+            <div>
+              <button type="button" onClick={generarBriefing} style={{ padding: '8px 16px', background: '#E11D48', color: 'white', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold', fontSize: '13px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                <RefreshCw size={14} /> Reintentar
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
 
       {briefing && !cargando && (
         <div>
@@ -289,7 +311,8 @@ function TabCopiloto() {
           <div style={{ position: 'absolute', left: '-9999px', top: 0 }}>
             <div ref={pdfRef} style={{ width: '210mm', padding: '15mm', backgroundColor: 'white', fontFamily: 'Arial, sans-serif', color: '#333' }}>
                <div style={{ borderBottom: '4px solid #00A651', paddingBottom: '15px', marginBottom: '20px', textAlign: 'center' }}>
-                  <img src={ORION_CONFIG.organizacionLogo} alt="ORION" style={{ height: '80px', margin: '0 auto' }} />
+                  <img src="/dossier/orion-logo.png" alt="ORION" style={{ height: '80px', margin: '0 auto' }} />
+                  {/* 🚀 FIX WHITE-LABEL: Ahora el nombre es dinámico */}
                   <h1 style={{ margin: '10px 0 0 0', fontSize: '24px', color: '#00A651', fontWeight: '900' }}>
                     {ORION_CONFIG.organizacionNombre.toUpperCase()}
                   </h1>
@@ -312,6 +335,7 @@ function TabADNEmocional() {
   const [error, setError] = useState('');
   const [cantidad, setCantidad] = useState(0);
 
+  // 🚀 ESCUDO DE PRIVACIDAD (Regex robusto)
   const anonimizarTexto = (t: string) => t
     .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '[CORREO]')
     .replace(/(?:\+?52[\s.-]?)?(?:\(?\d{2,3}\)?[\s.-]?)\d{3,4}[\s.-]?\d{4}\b/g, '[TELÉFONO]')
@@ -324,6 +348,7 @@ function TabADNEmocional() {
     setAnalisis('');
 
     try {
+      // 🚀 LÍMITE DE 300 RESPUESTAS
       const { data, error } = await supabase
         .from('encuestas')
         .select('tipo, pregunta, respuesta, created_at')
@@ -356,6 +381,7 @@ function TabADNEmocional() {
         }
       });
 
+      // 🚀 CONTROL DE LÍMITE DE CARACTERES PARA NO ROMPER DEEPSEEK
       const PRESUPUESTO = 6000; 
       const armar = (lineas: string[]) => {
         let total = 0; const out: string[] = [];
@@ -407,12 +433,13 @@ function TabADNEmocional() {
       )}
 
       {cargando && (
-        <div style={{ background: '#F3E5F5', borderRadius: '10px', textAlign: 'center' }}>
-          <ThinkingLoader active={true} />
+        <div style={{ background: '#F3E5F5', padding: '40px', borderRadius: '10px', textAlign: 'center', color: '#9C27B0' }}>
+          <Loader2 size={32} className="animate-spin" style={{ marginBottom: '15px' }} />
+          <p style={{ margin: 0, fontWeight: 'bold', fontSize: '15px' }}>🧬 Analizando psicografía y arquetipos...</p>
         </div>
       )}
 
-      {error && <div style={{ background: '#FFEBEE', padding: '15px', borderRadius: '10px', borderLeft: '4px solid #C62828', color: '#C62828', fontSize: '14px', marginTop: '15px' }}>⚠️ {error}</div>}
+      {error && <div style={{ background: '#FFEBEE', padding: '15px', borderRadius: '10px', borderLeft: '4px solid #C62828', color: '#C62828', fontSize: '14px' }}>⚠️ {error}</div>}
 
       {analisis && !cargando && (
         <div>
@@ -439,7 +466,7 @@ function TabChat() {
 
   const [mensaje, setMensaje] = useState('');
   const [historial, setHistorial] = useState<{ tipo: 'user' | 'ia'; texto: string }[]>([
-    { tipo: 'ia', texto: '¡Hola! Soy tu asistente estratégico. Pregúntame: "¿Qué problemática domina en el territorio?", "¿Qué barrios están desatendidos?", "Dame 3 acciones para esta semana".' }
+    { tipo: 'ia', texto: '¡Hola! Soy tu asistente estratégico. Pregúntame: "¿Qué problemática domina en Tula?", "¿Qué barrios están desatendidos?", "Dame 3 acciones para esta semana".' }
   ]);
   const [cargando, setCargando] = useState(false);
 
