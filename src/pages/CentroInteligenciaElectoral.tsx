@@ -21,15 +21,13 @@ const TABS = [
   { key: 'OPOSITOR', label: 'Inteligencia', icono: '🕵️', descripcion: 'Análisis del oponente' },
 ];
 
-const SYSTEM_PROMPT_ADN = `Eres un experto en psicología política, sociología y estrategia electoral. 
-Tu tarea es analizar las respuestas abiertas de los ciudadanos a nuestras encuestas especiales (segmentadas por edad).
-No busques respuestas lógicas o materiales (como "agua" o "baches"). Busca el ADN emocional.
-Agrupa el análisis por segmentos (18-30, 31-50, 50+).
-Para cada segmento, dime:
-1. El arquetipo dominante (Ej. "El joven abandonado", "La madre protectora").
-2. El detonante emocional (miedo, orgullo, nostalgia, ira).
-3. La narrativa exacta que el candidato debe usar para conectar.
-Devuélveme un resumen ejecutivo muy fácil de leer, con viñetas. Sé poético y estratégico.`;
+const SYSTEM_PROMPT_ADN = `Eres un experto en psicología política, sociología y estrategia electoral.
+Recibirás ÚNICAMENTE conteos estadísticos agregados por segmento de edad (18-30, 31-50, 50+) con los temas ciudadanos y detonantes emocionales detectados localmente (sin texto libre ni datos personales).
+Con base en esas frecuencias agregadas, devuelve para cada segmento de edad:
+1. El arquetipo dominante (Ej. "El joven frustrado", "La madre protectora").
+2. El detonante emocional principal (miedo, orgullo, nostalgia, frustración, esperanza).
+3. La narrativa estratégica recomendada para conectar con ese grupo.
+Devuelve un resumen ejecutivo claro con viñetas, estratégico y accionable.`;
 
 export default function CentroInteligenciaElectoral() {
   const [searchParams] = useSearchParams();
@@ -335,12 +333,60 @@ function TabADNEmocional() {
   const [error, setError] = useState('');
   const [cantidad, setCantidad] = useState(0);
 
-  // 🚀 ESCUDO DE PRIVACIDAD (Regex robusto)
-  const anonimizarTexto = (t: string) => t
-    .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '[CORREO]')
-    .replace(/(?:\+?52[\s.-]?)?(?:\(?\d{2,3}\)?[\s.-]?)\d{3,4}[\s.-]?\d{4}\b/g, '[TELÉFONO]')
-    .replace(/\b[A-Z]{4}\d{6}[A-Z0-9]{8}\b/gi, '[CURP]')
-    .replace(/\b[A-Z]{6}\d{8}[HM]\d{3}\b/gi, '[CLAVE_ELECTOR]');
+  // Clasificador local Zero-PII: convierte texto libre en conteos agregados (jamás envía texto crudo a la IA)
+  const CATEGORIAS_TEMA: Array<{ nombre: string; regex: RegExp }> = [
+    { nombre: 'Agua y Servicios Básicos', regex: /\b(agua|drenaje|luz|alumbrado|basura|recolecci[oó]n|fuga|tubo)\b/i },
+    { nombre: 'Seguridad y Vigilancia', regex: /\b(seguridad|inseguridad|robo|asalto|polic[ií]a|patrulla|violencia|miedo|delincuencia|crimen)\b/i },
+    { nombre: 'Empleo, Jóvenes y Economía', regex: /\b(empleo|trabajo|salario|sueldo|dinero|negocio|oportunidad|j[oó]venes|juventud|estudio|beca|universidad|deporte)\b/i },
+    { nombre: 'Calles, Baches e Infraestructura', regex: /\b(calle|bache|pavimento|carretera|transporte|puente|banqueta|tr[aá]fico|obra)\b/i },
+    { nombre: 'Salud y Educación', regex: /\b(salud|hospital|cl[ií]nica|m[eé]dico|medicina|escuela|maestro|educaci[oó]n)\b/i },
+    { nombre: 'Corrupción, Abandono y Desconfianza', regex: /\b(corrupci[oó]n|mentira|promesa|abandon|olvido|desepci|decepci|harto|rob|pol[ií]tico)\b/i },
+    { nombre: 'Familias, Hijos y Adultos Mayores', regex: /\b(hijo|familia|madre|padre|adulto|mayor|abuelo|futuro|ni[nñ]o|pensión|pension)\b/i },
+  ];
+
+  const DETONANTES_EMOCION: Array<{ nombre: string; regex: RegExp }> = [
+    { nombre: 'Frustración / Enojo', regex: /\b(harto|cansad|enojo|coraje|desepci|decepci|mentira|corrupci|basta|mal)\b/i },
+    { nombre: 'Miedo / Preocupación', regex: /\b(miedo|temor|preocup|peligro|insegur|riesgo|futuro)\b/i },
+    { nombre: 'Sensación de Abandono', regex: /\b(abandon|olvid|ignora|nadie|solo|desatend)\b/i },
+    { nombre: 'Esperanza / Deseo de Cambio', regex: /\b(cambio|mejor|progreso|esperanza|apoyo|oportunidad|crecer|atenci[oó]n|respeto)\b/i },
+    { nombre: 'Nostalgia / Identidad Local', regex: /\b(antes|extra[nñ]|historia|tradici[oó]n|tranquil|orgullo|comunidad)\b/i },
+  ];
+
+  const resumirSegmentoLocal = (respuestas: string[]) => {
+    const temas: Record<string, number> = {};
+    const emociones: Record<string, number> = {};
+
+    respuestas.forEach((txt) => {
+      let temaDetectado = false;
+      CATEGORIAS_TEMA.forEach((cat) => {
+        if (cat.regex.test(txt)) {
+          temas[cat.nombre] = (temas[cat.nombre] || 0) + 1;
+          temaDetectado = true;
+        }
+      });
+      if (!temaDetectado) {
+        temas['Otros temas generales'] = (temas['Otros temas generales'] || 0) + 1;
+      }
+
+      let emocionDetectada = false;
+      DETONANTES_EMOCION.forEach((emo) => {
+        if (emo.regex.test(txt)) {
+          emociones[emo.nombre] = (emociones[emo.nombre] || 0) + 1;
+          emocionDetectada = true;
+        }
+      });
+      if (!emocionDetectada) {
+        emociones['Tono neutral / descriptivo'] = (emociones['Tono neutral / descriptivo'] || 0) + 1;
+      }
+    });
+
+    const fmt = (obj: Record<string, number>) => {
+      const entries = Object.entries(obj).sort((a, b) => b[1] - a[1]);
+      return entries.length > 0 ? entries.map(([k, v]) => `${k}: ${v}`).join(' | ') : 'Sin registros';
+    };
+
+    return `Total respuestas: ${respuestas.length}\nTemas detectados: ${fmt(temas)}\nEmociones detectadas: ${fmt(emociones)}`;
+  };
 
   const generarAnalisis = async () => {
     setCargando(true);
@@ -348,14 +394,13 @@ function TabADNEmocional() {
     setAnalisis('');
 
     try {
-      // 🚀 LÍMITE DE 300 RESPUESTAS
       const { data, error } = await supabase
         .from('encuestas')
-        .select('tipo, pregunta, respuesta, created_at')
+        .select('tipo, respuesta')
         .like('tipo', 'adn_%')
         .not('respuesta', 'is', null)
         .order('created_at', { ascending: false })
-        .limit(300);
+        .limit(1000);
 
       if (error) throw new Error(error.message);
       if (!data || data.length === 0) {
@@ -366,8 +411,6 @@ function TabADNEmocional() {
 
       setCantidad(data.length);
 
-      let textoParaIA = `Tengo ${data.length} respuestas abiertas de ciudadanos. Agrúpalas por segmento de edad (18-30, 31-50, 50+) y dame el análisis psicográfico:\n\n`;
-      
       const segmentos: Record<string, string[]> = {
         'adn_18_30': [],
         'adn_31_50': [],
@@ -375,27 +418,17 @@ function TabADNEmocional() {
       };
 
       data.forEach((d: any) => {
-        if (segmentos[d.tipo]) {
-          const respuestaLimpia = anonimizarTexto(d.respuesta);
-          segmentos[d.tipo].push(`[${d.pregunta}] "${respuestaLimpia.slice(0, 300)}"`);
+        if (segmentos[d.tipo] && typeof d.respuesta === 'string') {
+          segmentos[d.tipo].push(d.respuesta);
         }
       });
 
-      // 🚀 CONTROL DE LÍMITE DE CARACTERES PARA NO ROMPER DEEPSEEK
-      const PRESUPUESTO = 6000; 
-      const armar = (lineas: string[]) => {
-        let total = 0; const out: string[] = [];
-        for (const l of lineas) { 
-          if (total + l.length > PRESUPUESTO) break; 
-          out.push(l); 
-          total += l.length + 1; 
-        }
-        return out.join('\n') || 'Sin datos';
-      };
-
-      textoParaIA += `--- SEGMENTO 18-30 AÑOS ---\n${armar(segmentos['adn_18_30'])}\n\n`;
-      textoParaIA += `--- SEGMENTO 31-50 AÑOS ---\n${armar(segmentos['adn_31_50'])}\n\n`;
-      textoParaIA += `--- SEGMENTO 50+ AÑOS ---\n${armar(segmentos['adn_50_mas'])}\n\n`;
+      // Solo estadísticas agregadas por tema y emoción; CERO texto libre sale hacia la IA (A-03 Opción A)
+      const textoParaIA =
+        `Tengo estadísticas agregadas de ${data.length} respuestas de ADN Emocional (cero texto libre ni datos personales):\n\n` +
+        `--- SEGMENTO 18-30 AÑOS ---\n${resumirSegmentoLocal(segmentos['adn_18_30'])}\n\n` +
+        `--- SEGMENTO 31-50 AÑOS ---\n${resumirSegmentoLocal(segmentos['adn_31_50'])}\n\n` +
+        `--- SEGMENTO 50+ AÑOS ---\n${resumirSegmentoLocal(segmentos['adn_50_mas'])}\n`;
 
       const respuesta = await invocarDeepSeek([
         { role: 'system', content: SYSTEM_PROMPT_ADN },
@@ -424,7 +457,7 @@ function TabADNEmocional() {
           <Brain size={48} color="#9C27B0" style={{ marginBottom: '15px', opacity: 0.7 }} />
           <h3 style={{ margin: '0 0 8px 0', fontSize: '18px', fontWeight: 'bold', color: '#333' }}>Descubre los sentimientos ocultos</h3>
           <p style={{ margin: '0 0 20px 0', fontSize: '13px', color: '#666', lineHeight: '1.6', maxWidth: '600px', marginLeft: 'auto', marginRight: 'auto' }}>
-            La IA analizará las respuestas abiertas de las encuestas segmentadas por edad y te dirá exactamente qué narrativa usar para tocar el corazón de cada grupo. <br/><strong>Los datos se anonimizan automáticamente antes de enviarse.</strong>
+            El sistema clasifica localmente las encuestas por grupo de edad y envía a la IA <strong>únicamente conteos y categorías temáticas/emocionales agregadas</strong> (cero texto libre ni datos personales).
           </p>
           <button onClick={generarAnalisis} className="btn-primary" style={{ padding: '12px 28px', fontSize: '15px', display: 'inline-flex', alignItems: 'center', gap: '8px', background: '#9C27B0' }}>
             <Dna size={18} /> Analizar ADN Emocional
