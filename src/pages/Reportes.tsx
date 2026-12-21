@@ -51,12 +51,6 @@ function obtenerColorPreferencia(nombre: string, colorExistente: string | undefi
   return PALETA_RESPALDO[index % PALETA_RESPALDO.length];
 }
 
-const formatPieLabel = (entry: any) => {
-  const nombre = typeof entry?.name === 'string' ? entry.name : String(entry?.name || '');
-  const pct = typeof entry?.percent === 'number' ? Math.round(entry.percent * 100) : 0;
-  return nombre ? `${nombre} (${pct}%)` : `${pct}%`;
-};
-
 export default function Reportes() {
   const [loading, setLoading] = useState(true);
   const [personasPorBarrio, setPersonasPorBarrio] = useState<DataBarrio[]>([]);
@@ -70,31 +64,49 @@ export default function Reportes() {
   });
 
   useEffect(() => {
-const fetchData = async () => {
-  setLoading(true);
-  try {
-    const { data, error } = await supabase.rpc('obtener_resumen_reportes');
-    if (error) throw error;
-    if (data) {
-      setPersonasPorBarrio(data.topBarrios);
-      const preferenciasConColor = Array.isArray(data.preferencias)
-        ? data.preferencias.map((item: any, idx: number) => ({
-            name: item?.name || 'Sin especificar',
-            value: Number(item?.value) || 0,
-            color: obtenerColorPreferencia(item?.name || '', item?.color, idx),
-          }))
-        : [];
-      setPreferenciaVoto(preferenciasConColor);
-      setActivismoPorBarrio(data.activismoBarrios);
-      setCapturasTiempo(data.capturasTiempo);
-      // Nota: Los KPIs superiores de Reportes (stats) ahora los puedes calcular sumando los arrays o dejarlos fijos si prefieres.
-    }
-  } catch (err) {
-    console.error("Error cargando reportes:", err);
-  } finally {
-    setLoading(false);
-  }
-};
+    const fetchData = async () => {
+      setLoading(true);
+      try {
+        const [{ data, error }, { data: dashData }, { data: campData }] = await Promise.all([
+          supabase.rpc('obtener_resumen_reportes'),
+          supabase.rpc('obtener_metricas_dashboard'),
+          supabase.rpc('obtener_metricas_campana'),
+        ]);
+        if (error) throw error;
+        if (data) {
+          const topBarriosList: DataBarrio[] = Array.isArray(data.topBarrios) ? data.topBarrios : [];
+          const actBarriosList: DataActivismo[] = Array.isArray(data.activismoBarrios) ? data.activismoBarrios : [];
+          setPersonasPorBarrio(topBarriosList);
+          const preferenciasConColor = Array.isArray(data.preferencias)
+            ? data.preferencias.map((item: any, idx: number) => ({
+                name: item?.name || 'Sin especificar',
+                value: Number(item?.value) || 0,
+                color: obtenerColorPreferencia(item?.name || '', item?.color, idx),
+              }))
+            : [];
+          setPreferenciaVoto(preferenciasConColor);
+          setActivismoPorBarrio(actBarriosList);
+          setCapturasTiempo(Array.isArray(data.capturasTiempo) ? data.capturasTiempo : []);
+
+          const sumActivistas = actBarriosList.reduce(
+            (s, a) => s + (Number(a.presidentes) || 0) + (Number(a.secretarios) || 0) + (Number(a.vocales) || 0),
+            0
+          );
+          const sumPersonasPref = preferenciasConColor.reduce((s: number, p: DataVoto) => s + (Number(p.value) || 0), 0);
+          setStats({
+            totalPersonas: Number(dashData?.totalPersonas ?? campData?.total_personas ?? sumPersonasPref) || 0,
+            totalCasillas: Number(dashData?.totalCasillas) || 0,
+            casillasCubiertas: Number(dashData?.casillasCubiertas) || 0,
+            totalActivismo: Number(campData?.total_activistas ?? sumActivistas) || 0,
+            barriosConGente: Number(dashData?.barriosConActivismo ?? topBarriosList.length) || 0,
+          });
+        }
+      } catch (err) {
+        console.error("Error cargando reportes:", err);
+      } finally {
+        setLoading(false);
+      }
+    };
     fetchData();
   }, []);
 
@@ -152,7 +164,7 @@ const fetchData = async () => {
         )}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(350px, 1fr))', gap: '20px', marginBottom: '25px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: '20px', marginBottom: '25px' }}>
         <div className="card">
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '15px' }}>
             <PieChart size={22} color="#00A651" />
@@ -162,21 +174,21 @@ const fetchData = async () => {
             const totalPreferencias = preferenciaVoto.reduce((sum, item) => sum + (Number(item.value) || 0), 0);
             return (
               <>
-                <ResponsiveContainer width="100%" height={280}>
-                  <RePieChart margin={{ top: 12, right: 20, bottom: 12, left: 20 }}>
+                <ResponsiveContainer width="100%" height={240}>
+                  <RePieChart margin={{ top: 8, right: 8, bottom: 8, left: 8 }}>
                     <Pie
                       data={preferenciaVoto}
                       dataKey="value"
                       nameKey="name"
                       cx="50%"
                       cy="50%"
-                      innerRadius={55}
-                      outerRadius={88}
+                      innerRadius={52}
+                      outerRadius={86}
                       paddingAngle={3}
                       stroke="#FFFFFF"
                       strokeWidth={2}
-                      label={formatPieLabel}
-                      labelLine={true}
+                      label={false}
+                      labelLine={false}
                     >
                       {preferenciaVoto.map((entry, index) => (
                         <Cell key={`cell-${index}`} fill={obtenerColorPreferencia(entry.name, entry.color, index)} />
