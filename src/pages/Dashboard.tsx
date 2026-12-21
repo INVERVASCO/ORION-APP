@@ -43,10 +43,7 @@ export default function Dashboard() {
     totalVotos: 0, seguras: 0, disputa: 0, riesgo: 0, seccionesEnRiesgo: [],
   });
   const [datosMapa, setDatosMapa] = useState<Record<number, { pct: number, riesgo: 'alto' | 'medio' | 'bajo' }>>({});
-  const [partidoObjetivo, setPartidoObjetivo] = useState<string>(
-  ORION_CONFIG.electoral.partidoCliente || PARTIDOS_DB[0]?.key || 'todos'
-);
-
+  const [partidoObjetivo, setPartidoObjetivo] = useState<string>('todos');
 
   const pdfRef = useRef<HTMLDivElement>(null);
 
@@ -68,11 +65,12 @@ export default function Dashboard() {
           });
         }
 
-        // 2. Cargar pronóstico
-        const { data: seccionesData } = await supabase.from('secciones_electorales').select('id, numero_seccion, barrio_colonia_id');
-        const { data: resultadosData } = await supabase.from('resultados_casilla').select('*').eq('tipo_eleccion', 'Presidencial');
-        const { data: activismoData } = await supabase.from('activismo').select('barrio_colonia_id');
-        const { data: personasData } = await supabase.from('personas').select('barrio_colonia_id');
+        // 2. Cargar pronóstico usando vista agregada (evita tope de 1,000 filas)
+        const [{ data: seccionesData }, { data: resultadosData }, { data: metricasBarriosData }] = await Promise.all([
+          supabase.from('secciones_electorales').select('id, numero_seccion, barrio_colonia_id'),
+          supabase.from('resultados_casilla').select('*').eq('tipo_eleccion', 'Presidencial'),
+          supabase.from('vista_metricas_barrios').select('barrio_colonia_id, total_capturas, total_activistas'),
+        ]);
 
         if (seccionesData && resultadosData) {
           let totalVotosProyectados = 0;
@@ -83,20 +81,20 @@ export default function Dashboard() {
           const activismoPorBarrio: Record<string, number> = {};
           const personasPorBarrio: Record<string, number> = {};
           
-          activismoData?.forEach(a => { if(a.barrio_colonia_id) activismoPorBarrio[a.barrio_colonia_id] = (activismoPorBarrio[a.barrio_colonia_id] || 0) + 1; });
-          personasData?.forEach(p => { if(p.barrio_colonia_id) personasPorBarrio[p.barrio_colonia_id] = (personasPorBarrio[p.barrio_colonia_id] || 0) + 1; });
+          metricasBarriosData?.forEach((m: any) => {
+            if (m.barrio_colonia_id) {
+              activismoPorBarrio[m.barrio_colonia_id] = Number(m.total_activistas) || 0;
+              personasPorBarrio[m.barrio_colonia_id] = Number(m.total_capturas) || 0;
+            }
+          });
 
-          const refPartido = (ORION_CONFIG.electoral.partidoOpositor || '').trim().toLowerCase();
-
-          const getVotos = (res: any[]) =>
-            res.reduce((sum, r) => {
+          const getVotos = (res: any[]) => {
+            return res.reduce((sum, r) => {
               if (partidoObjetivo === 'todos') return sum + (Number(r.total_votos) || 0);
-              if (partidoObjetivo === 'oposicion') {
-                if (!refPartido) return sum;
-                return sum + Math.max(0, (Number(r.total_votos) || 0) - (Number(r[refPartido]) || 0));
-              }
+              if (partidoObjetivo === 'oposicion') return sum + ((Number(r.total_votos) || 0) - (Number(r.morena) || 0));
               return sum + (Number(r[partidoObjetivo]) || 0);
             }, 0);
+          };
 
           seccionesData.forEach((sec: any) => {
             if (!sec || !sec.numero_seccion) return;
@@ -107,8 +105,6 @@ export default function Dashboard() {
             const votos2018 = getVotos(res2018);
             const votos2024 = getVotos(res2024);
             const lista2024 = res2024.reduce((s: number, r: any) => s + (Number(r?.lista_nominal) || 0), 0);
-            if (lista2024 <= 0) return;
-
 
             let proyeccionVotos = votos2024;
             if (votos2018 > 0) {
@@ -172,14 +168,11 @@ export default function Dashboard() {
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: 'white', padding: '6px 12px', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
             <User size={18} color="#64748B" />
-<select value={partidoObjetivo} onChange={(e) => setPartidoObjetivo(e.target.value)} style={{ padding: '6px', border: 'none', outline: 'none', fontSize: '14px', fontWeight: 'bold', color: '#0A1628', background: 'transparent' }}>
-  <option value="todos">Votos Totales</option>
-  {Boolean(ORION_CONFIG.electoral.partidoOpositor) && (
-    <option value="oposicion">Resto sin referencia</option>
-  )}
-  {PARTIDOS_DB.map(p => <option key={p.key} value={p.key}>{p.nombre}</option>)}
-</select>
-
+            <select value={partidoObjetivo} onChange={(e) => setPartidoObjetivo(e.target.value)} style={{ padding: '6px', border: 'none', outline: 'none', fontSize: '14px', fontWeight: 'bold', color: '#0A1628', background: 'transparent' }}>
+              <option value="todos">Votos Totales</option>
+              <option value="oposicion">Voto Opositor</option>
+              {PARTIDOS_DB.map(p => <option key={p.key} value={p.key}>{p.nombre}</option>)}
+            </select>
           </div>
           <button onClick={descargarResumenPDF} className="btn-primary" style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '12px 20px', fontSize: '14px' }}>
             <Download size={18} /> Descargar Reporte
