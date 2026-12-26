@@ -22,13 +22,17 @@ export async function invocarDeepSeek(
       throw new Error('Tu sesión ha expirado. Cierra sesión e inicia de nuevo para usar la IA.');
     }
 
+    // invoke adjunta solo los encabezados de la sesión: Authorization Bearer <access_token> y apikey.
+    // No pasar headers aquí: un objeto parcial sustituye esos valores y la pasarela rechaza la llamada.
     const { data, error } = await supabase.functions.invoke('deepseek-chat', {
       body: { model, messages, temperature },
-      headers: { Authorization: `Bearer ${session.access_token}` },
     });
 
     if (error) {
       let detalle = error.message || 'Error al invocar el servicio de IA.';
+      if (/failed to send a request to the edge function/i.test(detalle)) {
+        throw new Error('El navegador bloqueó la llamada a la IA antes del POST. En Supabase, ALLOWED_ORIGIN debe ser el dominio exacto de esta página y deepseek-chat tiene que redesplegarse.');
+      }
       const ctx: any = (error as any).context;
       if (ctx && typeof ctx.json === 'function') {
         const bodyErr = await ctx.json().catch(() => null);
