@@ -254,6 +254,12 @@ export default function Layout() {
             <FileText size={20} /> <span>Términos de Servicio</span>
           </div>
           <div className="menu-item" onClick={() => navigate('/')} style={{ marginBottom: '10px' }}>
+                      <div className="menu-item" onClick={() => setMostrarAviso(true)} style={{ borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: '20px' }}>
+            <Shield size={20} /> <span>Aviso de Privacidad</span>
+          </div>
+          <div className="menu-item" onClick={() => setMostrarTerminos(true)}>
+            <FileText size={20} /> <span>Términos de Servicio</span>
+          </div>
             <Globe size={20} /> <span>Ir a la Página Web</span>
           </div>
           <div className="menu-item" onClick={handleCerrarSesion} style={{ opacity: cerrandoSesion ? 0.5 : 1 }}>
