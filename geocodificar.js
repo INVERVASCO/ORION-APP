@@ -37,7 +37,7 @@ async function actualizarCoordenadas() {
     return;
   }
 
-  console.log(`📍 Se encontraron ${colonias.length} colonias sin coordenadas. Iniciando búsqueda automática...`);
+  console.log('📍 Se encontraron', colonias.length, 'colonias sin coordenadas. Iniciando búsqueda automática...');
 
   // 2. Iteramos sobre cada colonia
   for (let i = 0; i < colonias.length; i++) {
@@ -67,10 +67,10 @@ async function actualizarCoordenadas() {
         if (updateError) {
           console.error('Error guardando', colonia.nombre, updateError.message);
         } else {
-          console.log(`✅ [${i + 1}/${colonias.length}] Actualizado: ${colonia.nombre} -> Lat: ${lat}, Lon: ${lon}`);
+          console.log('✅ Actualizado:', colonia.nombre, '-> Lat:', lat, 'Lon:', lon);
         }
       } else {
-        console.log(`⚠️ [${i + 1}/${colonias.length}] No se encontraron coordenadas para: ${colonia.nombre}`);
+        console.log('⚠️ No se encontraron coordenadas para:', colonia.nombre);
       }
 
     } catch (err) {
