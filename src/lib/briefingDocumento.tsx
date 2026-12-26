@@ -1,3 +1,4 @@
+import { createElement, type ReactNode } from 'react';
 import type { Components } from 'react-markdown';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -59,7 +60,7 @@ function partirSecciones(markdown: string) {
 }
 
 const componentes: Components = {
-  h1: ({ children }) => <h2>{children}</h2>,
+  h1: ({ children }: { children?: ReactNode }) => createElement('h2', null, children),
   hr: () => null,
 };
 
