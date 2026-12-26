@@ -213,16 +213,59 @@ function nombreArchivoBriefing() {
 function imprimirBriefing() {
   const nodo = document.getElementById('briefing-print');
   if (!nodo) return;
-  const ventana = window.open('', '_blank', 'noopener,noreferrer,width=900,height=700');
-  if (!ventana) return;
-  let html = nodo.innerHTML.replaceAll(LOGO_BRIEFING, new URL(LOGO_BRIEFING, window.location.origin).href);
+
+  let html = nodo.innerHTML.replaceAll(
+    LOGO_BRIEFING,
+    new URL(LOGO_BRIEFING, window.location.origin).href
+  );
   html = documentoImpresionHtml(html, nombreArchivoBriefing());
+
+  // Sin "noopener,noreferrer": así window.open devuelve la referencia real de la ventana
+  const ventana = window.open('', '_blank', 'width=900,height=700');
+  if (!ventana) {
+    alert('El navegador bloqueó la ventana de impresión. Permite las ventanas emergentes para este sitio.');
+    return;
+  }
+
   ventana.document.open();
   ventana.document.write(html);
   ventana.document.close();
+
+  let yaImpreso = false;
+  const lanzarImpresion = () => {
+    if (yaImpreso) return;
+    yaImpreso = true;
+    ventana.focus();
+    ventana.print();
+  };
+
+  // Esperar a que cargue el logo antes de abrir el diálogo de impresión
+  const imagenes = Array.from(ventana.document.images);
+  if (imagenes.length > 0) {
+    let pendientes = imagenes.length;
+    const alTerminarImagen = () => {
+      pendientes -= 1;
+      if (pendientes <= 0) {
+        setTimeout(lanzarImpresion, 250);
+      }
+    };
+
+    imagenes.forEach((img) => {
+      if (img.complete) {
+        alTerminarImagen();
+      } else {
+        img.addEventListener('load', alTerminarImagen);
+        img.addEventListener('error', alTerminarImagen);
+      }
+    });
+
+    // Respaldo por si alguna imagen tarda demasiado
+    setTimeout(lanzarImpresion, 1500);
+  } else {
+    setTimeout(lanzarImpresion, 400);
+  }
+
   ventana.onafterprint = () => ventana.close();
-  ventana.focus();
-  ventana.print();
 }
 
 
