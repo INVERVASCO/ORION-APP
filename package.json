@@ -23,8 +23,10 @@
     "react-dom": "^18.2.0",
     "react-leaflet": "^4.2.1",
     "react-leaflet-cluster": "^3.0.0",
+    "react-markdown": "^9.1.0",
     "react-router-dom": "^6.20.1",
-    "recharts": "^2.10.3"
+    "recharts": "^2.10.3",
+    "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
     "@sentry/vite-plugin": "^2.20.0",
@@ -38,11 +40,11 @@
     "eslint": "^8.55.0",
     "eslint-plugin-react-hooks": "^4.6.0",
     "eslint-plugin-react-refresh": "^0.4.5",
+    "fake-indexeddb": "^5.0.1",
+    "jsdom": "^23.0.1",
     "typescript": "^5.2.2",
     "vite": "^5.0.8",
     "vite-plugin-pwa": "^0.17.5",
-    "vitest": "^1.0.0",
-    "fake-indexeddb": "^5.0.1",
-    "jsdom": "^23.0.1"
+    "vitest": "^1.0.0"
   }
 }
