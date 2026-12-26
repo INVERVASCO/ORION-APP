@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { 
   Users, UserPlus, Search, Shield, MapPin, 
-  CheckCircle2, XCircle, AlertTriangle, Key, Loader2, Sparkles, Filter, Trash2
+  CheckCircle2, XCircle, AlertTriangle, Key, Loader2, Sparkles, Filter, Trash2, Eye, EyeOff
 } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 
@@ -54,7 +54,14 @@ export default function Usuarios() {
 
   const [modalCrear, setModalCrear] = useState(false);
   const [guardando, setGuardando] = useState(false);
+  const [mostrarPassword, setMostrarPassword] = useState(false);
+  const [mostrarConfirmacion, setMostrarConfirmacion] = useState(false);
+  const [confirmarPassword, setConfirmarPassword] = useState('');
   const [rolActual, setRolActual] = useState<string | null>(null);
+  const [usuarioActualId, setUsuarioActualId] = useState<string | null>(null);
+  const [usuarioABorrar, setUsuarioABorrar] = useState<Usuario | null>(null);
+  const [borrando, setBorrando] = useState(false);
+  const [errorBorrado, setErrorBorrado] = useState<string | null>(null);
   const [nuevoUsuario, setNuevoUsuario] = useState({
     nombre_completo: '',
     email: '',
@@ -71,6 +78,7 @@ export default function Usuarios() {
     const cargarRol = async () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
+      setUsuarioActualId(user.id);
       const { data } = await supabase.from('perfiles').select('rol').eq('id', user.id).maybeSingle();
       setRolActual(data?.rol ?? null);
     };
@@ -131,6 +139,11 @@ export default function Usuarios() {
       setToastVisible(true);
       return;
     }
+    if (nuevoUsuario.password !== confirmarPassword) {
+      setToastMensaje('La contraseña y la confirmación no coinciden.');
+      setToastVisible(true);
+      return;
+    }
 
     setGuardando(true);
 
@@ -173,6 +186,9 @@ export default function Usuarios() {
       setNuevoUsuario({
         nombre_completo: '', email: '', password: '', telefono: '', rol: 'brigadista', barrio_colonia_id: ''
       });
+      setConfirmarPassword('');
+      setMostrarPassword(false);
+      setMostrarConfirmacion(false);
       cargarDatos();
     } catch (err: any) {
       setToastMensaje('Error: ' + (err.message || 'No se pudo crear'));
@@ -207,6 +223,77 @@ export default function Usuarios() {
       alert('Error al actualizar estado: ' + err.message);
     }
   };
+
+  const puedeBorrar = (u: Usuario) => {
+    if (!usuarioActualId || u.id === usuarioActualId) return false;
+    if (rolActual === 'admin') return ['director', 'coordinador', 'brigadista', 'consulta'].includes(u.rol);
+    if (rolActual === 'director') return ['coordinador', 'brigadista', 'consulta'].includes(u.rol);
+    return false;
+  };
+
+  const mensajeDeFuncion = async (error: unknown, data: { error?: string } | null) => {
+    if (data?.error) return data.error;
+    const contexto = (error as { context?: { json?: () => Promise<{ error?: string }> } } | null)?.context;
+    if (contexto && typeof contexto.json === 'function') {
+      try {
+        const cuerpo = await contexto.json();
+        if (cuerpo?.error) return cuerpo.error;
+      } catch {
+        /* el cuerpo ya fue leído */
+      }
+    }
+    return error instanceof Error ? error.message : 'No se pudo borrar el usuario';
+  };
+
+  const handleBorrar = async () => {
+    if (!usuarioABorrar) return;
+    setBorrando(true);
+    setErrorBorrado(null);
+    try {
+      const { data, error } = await supabase.functions.invoke('delete-user', {
+        body: { user_id: usuarioABorrar.id },
+      });
+      if (error || data?.ok === false) {
+        throw new Error(await mensajeDeFuncion(error, data));
+      }
+      setToastMensaje(data?.advertencia || 'Usuario eliminado de forma permanente.');
+      setToastVisible(true);
+      setUsuarioABorrar(null);
+      cargarDatos();
+    } catch (err: any) {
+      setErrorBorrado(err.message || 'No se pudo borrar el usuario');
+    } finally {
+      setBorrando(false);
+    }
+  };
+
+  const campoPassword = (
+    id: string,
+    valor: string,
+    onChange: (valor: string) => void,
+    visible: boolean,
+    alternar: () => void,
+  ) => (
+    <div style={{ position: 'relative' }}>
+      <input
+        id={id}
+        required
+        type={visible ? 'text' : 'password'}
+        value={valor}
+        autoComplete="new-password"
+        onChange={(e) => onChange(e.target.value)}
+        style={{ width: '100%', padding: '8px 40px 8px 12px', borderRadius: '6px', border: '1px solid #CBD5E1', boxSizing: 'border-box' }}
+      />
+      <button
+        type="button"
+        onClick={alternar}
+        aria-label={visible ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+        style={{ position: 'absolute', right: '8px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#64748B', display: 'flex' }}
+      >
+        {visible ? <EyeOff size={18} /> : <Eye size={18} />}
+      </button>
+    </div>
+  );
 
   return (
     <div>
@@ -300,6 +387,14 @@ export default function Usuarios() {
                         {u.activo ? 'Desactivar' : 'Activar'}
                       </button>
                     )}
+                    {puedeBorrar(u) && (
+                      <button
+                        onClick={() => { setErrorBorrado(null); setUsuarioABorrar(u); }}
+                        style={{ marginLeft: '8px', padding: '6px 12px', borderRadius: '6px', border: '1px solid #FECACA', background: '#FEF2F2', color: '#B91C1C', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold' }}
+                      >
+                        <Trash2 size={14} style={{ verticalAlign: 'middle', marginRight: '4px' }} /> Borrar
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -323,8 +418,12 @@ export default function Usuarios() {
                 <input required type="email" value={nuevoUsuario.email} onChange={e => setNuevoUsuario({ ...nuevoUsuario, email: e.target.value })} style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #CBD5E1' }} />
               </div>
               <div style={{ marginBottom: '12px' }}>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 'bold', color: '#475569', marginBottom: '4px' }}>Contraseña Temporal (mínimo 8 caracteres, 1 mayúscula, 1 número)</label>
-                <input required type="password" value={nuevoUsuario.password} onChange={e => setNuevoUsuario({ ...nuevoUsuario, password: e.target.value })} style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #CBD5E1' }} />
+                <label htmlFor="password-nuevo" style={{ display: 'block', fontSize: '12px', fontWeight: 'bold', color: '#475569', marginBottom: '4px' }}>Contraseña temporal (mínimo 8 caracteres, 1 mayúscula, 1 número)</label>
+                {campoPassword('password-nuevo', nuevoUsuario.password, (valor) => setNuevoUsuario({ ...nuevoUsuario, password: valor }), mostrarPassword, () => setMostrarPassword((v) => !v))}
+              </div>
+              <div style={{ marginBottom: '12px' }}>
+                <label htmlFor="password-confirmar" style={{ display: 'block', fontSize: '12px', fontWeight: 'bold', color: '#475569', marginBottom: '4px' }}>Confirmar contraseña</label>
+                {campoPassword('password-confirmar', confirmarPassword, setConfirmarPassword, mostrarConfirmacion, () => setMostrarConfirmacion((v) => !v))}
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '16px' }}>
                 <div>
@@ -346,12 +445,34 @@ export default function Usuarios() {
                 </div>
               </div>
               <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
-                <button type="button" onClick={() => setModalCrear(false)} style={{ padding: '8px 16px', borderRadius: '6px', border: '1px solid #CBD5E1', background: 'white', cursor: 'pointer' }}>Cancelar</button>
+                <button type="button" onClick={() => { setModalCrear(false); setConfirmarPassword(''); setMostrarPassword(false); setMostrarConfirmacion(false); }} disabled={guardando} style={{ padding: '8px 16px', borderRadius: '6px', border: '1px solid #CBD5E1', background: 'white', cursor: 'pointer' }}>Cancelar</button>
                 <button type="submit" disabled={guardando} className="btn-primary" style={{ padding: '8px 20px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                   {guardando ? <Loader2 size={16} className="animate-spin" /> : null} {guardando ? 'Creando...' : 'Crear Usuario'}
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {usuarioABorrar && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: '20px' }}>
+          <div style={{ background: 'white', borderRadius: '12px', padding: '24px', width: '100%', maxWidth: '460px' }}>
+            <h3 style={{ fontSize: '18px', fontWeight: 'bold', marginBottom: '10px', color: '#0A1628' }}>Borrar usuario</h3>
+            <p style={{ fontSize: '14px', color: '#334155', marginBottom: '12px' }}>
+              Se eliminará de forma permanente a <strong>{usuarioABorrar.nombre_completo}</strong> ({usuarioABorrar.email}). Si tiene encuestas, personas, gastos u otro historial, el borrado se rechazará y conviene desactivarlo.
+            </p>
+            {errorBorrado && (
+              <div style={{ color: '#B91C1C', background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: '6px', padding: '10px 12px', fontSize: '13px', marginBottom: '12px' }}>
+                {errorBorrado}
+              </div>
+            )}
+            <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
+              <button type="button" disabled={borrando} onClick={() => setUsuarioABorrar(null)} style={{ padding: '8px 16px', borderRadius: '6px', border: '1px solid #CBD5E1', background: 'white', cursor: 'pointer' }}>Cancelar</button>
+              <button type="button" disabled={borrando} onClick={handleBorrar} style={{ padding: '8px 16px', borderRadius: '6px', border: 'none', background: '#B91C1C', color: 'white', cursor: 'pointer', fontWeight: 'bold' }}>
+                {borrando ? 'Borrando...' : 'Borrar definitivamente'}
+              </button>
+            </div>
           </div>
         </div>
       )}
