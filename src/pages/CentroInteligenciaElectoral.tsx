@@ -1,11 +1,11 @@
 import { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom'; 
 import { 
   Brain, Target, AlertTriangle, MessageSquare, 
   Eye, Zap, Send, Loader2, Users, Radio, Megaphone, 
   DollarSign, MapPin, RefreshCw, Download, Dna
 } from 'lucide-react';
-import html2pdf from 'html2pdf.js';
 import { invocarDeepSeek, SYSTEM_PROMPTS } from '../lib/deepseekClient';
 import { recolectarContextoCampana, formatearContextoParaIA } from '../lib/cerebroCampana';
 import type { ContextoCampana } from '../lib/cerebroCampana';
@@ -200,13 +200,54 @@ function TabSistemaNervioso() {
   );
 }
 
+function textoConNegritas(texto: string) {
+  return texto.split(/(\*\*[^*]+\*\*)/g).map((parte, indice) => (
+    parte.startsWith('**') && parte.endsWith('**')
+      ? <strong key={indice}>{parte.slice(2, -2)}</strong>
+      : <span key={indice}>{parte}</span>
+  ));
+}
+
+function bloquesDelBriefing(texto: string) {
+  return texto.split(/\n{2,}/).map((bloque) => bloque.trim()).filter(Boolean).map((bloque, indice) => {
+    const titulo = bloque.match(/^#{1,3}\s+(.+)$/);
+    if (titulo) {
+      return <h2 key={indice}>{titulo[1].replace(/\*\*/g, '')}</h2>;
+    }
+
+    const lineas = bloque.split('\n').map((linea) => linea.trim()).filter(Boolean);
+    const esTabla = lineas.length > 1 && lineas.every((linea) => linea.includes('|'));
+    if (esTabla) {
+      const filas = lineas.filter((linea) => !/^[\s|:-]+$/.test(linea));
+      return (
+        <table key={indice}>
+          <tbody>
+            {filas.map((fila, filaIndice) => (
+              <tr key={filaIndice}>
+                {fila.replace(/^\|/, '').replace(/\|$/, '').split('|').map((celda, celdaIndice) => (
+                  <td key={celdaIndice}>{celda.trim().replace(/\*\*/g, '')}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      );
+    }
+
+    const encabezado = bloque.match(/^\d+\.\s+\*\*(.+?)\*\*\s*$/);
+    if (encabezado) {
+      return <h3 key={indice}>{encabezado[1]}</h3>;
+    }
+
+    return <p key={indice}>{textoConNegritas(bloque)}</p>;
+  });
+}
+
 function TabCopiloto() {
   const [cargando, setCargando] = useState(false);
   const [briefing, setBriefing] = useState('');
   const [contexto, setContexto] = useState<ContextoCampana | null>(null);
   const [error, setError] = useState('');
-  const [generandoPDF, setGenerandoPDF] = useState(false);
-  const pdfRef = useRef<HTMLDivElement>(null);
   const estadoRef = useRef<HTMLDivElement>(null);
 
   const generarBriefing = async () => {
@@ -235,21 +276,56 @@ function TabCopiloto() {
     }
   };
 
-  const descargarPDF = () => {
-    if (!pdfRef.current) return;
-    setGenerandoPDF(true);
-    const fecha = new Date().toLocaleDateString('es-MX', { day: '2-digit', month: '2-digit', year: 'numeric' }).replace(/\//g, '-');
-    html2pdf().set({
-      margin: [10, 10, 10, 10], filename: `Briefing_Campana_${fecha}.pdf`,
-      image: { type: 'jpeg', quality: 0.98 },
-      html2canvas: { scale: 2, useCORS: true, letterRendering: true, scrollY: 0 },
-      jsPDF: { unit: 'mm', format: 'letter', orientation: 'portrait' },
-      pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
-    }).from(pdfRef.current).save().then(() => setGenerandoPDF(false));
-  };
-
   return (
     <div>
+      <style>{`
+        #briefing-content {
+          position: fixed;
+          left: 0;
+          top: 0;
+          width: 180mm;
+          max-height: 0;
+          overflow: hidden;
+          pointer-events: none;
+          background: white;
+          color: #333;
+          font-family: Arial, sans-serif;
+          font-size: 12pt;
+          line-height: 1.5;
+        }
+        #briefing-content h1 { font-size: 18pt; margin: 8px 0 0; }
+        #briefing-content h2 { font-size: 14pt; margin: 16px 0 8px; color: #0A1628; }
+        #briefing-content h3 { font-size: 12pt; margin: 14px 0 6px; color: #0A1628; }
+        #briefing-content p { margin: 0 0 10px; white-space: pre-wrap; }
+        #briefing-content table { width: 100%; border-collapse: collapse; margin: 0 0 12px; }
+        #briefing-content td { border: 1px solid #CBD5E1; padding: 6px 8px; vertical-align: top; }
+        @media print {
+          body * { visibility: hidden; }
+          #briefing-content,
+          #briefing-content * { visibility: visible; }
+          #root { display: none !important; }
+          #briefing-content {
+            position: static;
+            left: auto;
+            top: auto;
+            width: 100%;
+            max-height: none;
+            overflow: visible;
+            visibility: visible;
+          }
+          #briefing-content h1,
+          #briefing-content h2,
+          #briefing-content h3,
+          #briefing-content p,
+          #briefing-content table,
+          #briefing-content tr,
+          #briefing-content > div {
+            page-break-inside: avoid;
+            break-inside: avoid;
+          }
+        }
+        @page { size: A4; margin: 15mm; }
+      `}</style>
       <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '20px', flexWrap: 'wrap' }}>
         <Zap size={24} color="#00A651" />
         <h2 style={{ margin: 0, color: '#0066CC', fontSize: '20px' }}>Copiloto del Día</h2>
@@ -294,8 +370,8 @@ function TabCopiloto() {
       {briefing && !cargando && (
         <div>
           <div style={{ display: 'flex', gap: '10px', marginBottom: '15px', flexWrap: 'wrap' }}>
-            <button onClick={descargarPDF} disabled={generandoPDF} className="btn-primary" style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '12px 20px', fontSize: '14px' }}>
-              {generandoPDF ? <><Loader2 size={16} className="animate-spin" /> Generando PDF...</> : <><Download size={16} /> Descargar Briefing en PDF</>}
+            <button type="button" onClick={() => window.print()} className="btn-primary" style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '12px 20px', fontSize: '14px' }}>
+              <Download size={16} /> Descargar Briefing en PDF
             </button>
             <button onClick={generarBriefing} style={{ padding: '12px 20px', background: 'white', border: '2px solid #00A651', color: '#00A651', borderRadius: '8px', cursor: 'pointer', fontWeight: 'bold', fontSize: '14px', display: 'flex', alignItems: 'center', gap: '8px' }}>
               <RefreshCw size={16} /> Regenerar
@@ -305,23 +381,20 @@ function TabCopiloto() {
           <div style={{ background: 'white', padding: '25px', borderRadius: '10px', border: '2px solid #00A651', fontSize: '14px', lineHeight: '1.8', color: '#333', whiteSpace: 'pre-wrap' }}>
             {briefing}
           </div>
-
-          <div style={{ position: 'absolute', left: '-9999px', top: 0 }}>
-            <div ref={pdfRef} style={{ width: '210mm', padding: '15mm', backgroundColor: 'white', fontFamily: 'Arial, sans-serif', color: '#333' }}>
-               <div style={{ borderBottom: '4px solid #00A651', paddingBottom: '15px', marginBottom: '20px', textAlign: 'center' }}>
-                  <img src="/dossier/orion-logo.png" alt="ORION" style={{ height: '80px', margin: '0 auto' }} />
-                  {/* 🚀 FIX WHITE-LABEL: Ahora el nombre es dinámico */}
-                  <h1 style={{ margin: '10px 0 0 0', fontSize: '24px', color: '#00A651', fontWeight: '900' }}>
-                    {ORION_CONFIG.organizacionNombre.toUpperCase()}
-                  </h1>
-                  <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: '#666' }}>BRIEFING EJECUTIVO DIARIO</p>
-               </div>
-               <div style={{ background: '#F9F9F9', padding: '20px', borderRadius: '8px', borderLeft: '5px solid #00A651', fontSize: '12px', lineHeight: '1.7', color: '#333', whiteSpace: 'pre-wrap' }}>
-                {briefing}
-              </div>
-            </div>
-          </div>
         </div>
+      )}
+      {briefing && !cargando && createPortal(
+        <div id="briefing-content">
+          <div style={{ borderBottom: '4px solid #00A651', paddingBottom: '12px', marginBottom: '16px', textAlign: 'center' }}>
+            <img src="/dossier/orion-logo.png" alt="ORION" style={{ height: '64px' }} />
+            <h1 style={{ color: '#00A651', fontWeight: 900 }}>
+              {ORION_CONFIG.organizacionNombre.toUpperCase()}
+            </h1>
+            <p style={{ margin: '4px 0 0', color: '#666' }}>BRIEFING EJECUTIVO DIARIO</p>
+          </div>
+          {bloquesDelBriefing(briefing)}
+        </div>,
+        document.body,
       )}
     </div>
   );
