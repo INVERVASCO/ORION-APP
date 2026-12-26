@@ -53,6 +53,7 @@ export default function Usuarios() {
   });
 
   const [modalCrear, setModalCrear] = useState(false);
+  const [guardando, setGuardando] = useState(false);
   const [rolActual, setRolActual] = useState<string | null>(null);
   const [nuevoUsuario, setNuevoUsuario] = useState({
     nombre_completo: '',
