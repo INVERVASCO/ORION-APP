@@ -9,7 +9,7 @@ import { invocarDeepSeek, SYSTEM_PROMPTS } from '../lib/deepseekClient';
 import { recolectarContextoCampana, formatearContextoParaIA } from '../lib/cerebroCampana';
 import type { ContextoCampana } from '../lib/cerebroCampana';
 import { supabase } from '../lib/supabaseClient';
-import { BriefingDocumento, documentoImpresionHtml, ESTILO_BRIEFING, LOGO_BRIEFING } from '../lib/briefingDocumento';
+import { BriefingDocumento, ESTILO_BRIEFING, LOGO_BRIEFING } from '../lib/briefingDocumento';
 
 const TABS = [
   { key: 'SISTEMA', label: 'Sistema Nervioso', icono: '🧠', descripcion: 'Vista completa del cerebro' },
@@ -214,58 +214,64 @@ function imprimirBriefing() {
   const nodo = document.getElementById('briefing-print');
   if (!nodo) return;
 
-  let html = nodo.innerHTML.replaceAll(
-    LOGO_BRIEFING,
-    new URL(LOGO_BRIEFING, window.location.origin).href
-  );
-  html = documentoImpresionHtml(html, nombreArchivoBriefing());
-
-  // Sin "noopener,noreferrer": así window.open devuelve la referencia real de la ventana
-  const ventana = window.open('', '_blank', 'width=900,height=700');
-  if (!ventana) {
-    alert('El navegador bloqueó la ventana de impresión. Permite las ventanas emergentes para este sitio.');
-    return;
+  let style = document.getElementById('briefing-print-style');
+  if (!style) {
+    style = document.createElement('style');
+    style.id = 'briefing-print-style';
+    style.textContent = `
+      @media print {
+        @page { size: A4; margin: 14mm 12mm; }
+        body.printing-briefing > *:not(#briefing-print-portal) {
+          display: none !important;
+        }
+        #briefing-print-portal {
+          display: block !important;
+          width: 100% !important;
+          background: #ffffff !important;
+          margin: 0 !important;
+          padding: 0 !important;
+        }
+        #briefing-print-portal h1,
+        #briefing-print-portal h2,
+        #briefing-print-portal h3 {
+          break-after: avoid;
+          page-break-after: avoid;
+        }
+        #briefing-print-portal p,
+        #briefing-print-portal li,
+        #briefing-print-portal section,
+        #briefing-print-portal .alert-card,
+        #briefing-print-portal .opportunity-card,
+        #briefing-print-portal .key-message {
+          break-inside: avoid;
+          page-break-inside: avoid;
+        }
+      }
+    `;
+    document.head.appendChild(style);
   }
 
-  ventana.document.open();
-  ventana.document.write(html);
-  ventana.document.close();
+  const anterior = document.getElementById('briefing-print-portal');
+  if (anterior) anterior.remove();
 
-  let yaImpreso = false;
-  const lanzarImpresion = () => {
-    if (yaImpreso) return;
-    yaImpreso = true;
-    ventana.focus();
-    ventana.print();
+  const portal = document.createElement('div');
+  portal.id = 'briefing-print-portal';
+  portal.appendChild(nodo.cloneNode(true));
+  document.body.appendChild(portal);
+
+  document.body.classList.add('printing-briefing');
+  document.title = nombreArchivoBriefing();
+
+  const limpiar = () => {
+    document.body.classList.remove('printing-briefing');
+    const p = document.getElementById('briefing-print-portal');
+    if (p) p.remove();
+    window.removeEventListener('afterprint', limpiar);
   };
 
-  // Esperar a que cargue el logo antes de abrir el diálogo de impresión
-  const imagenes = Array.from(ventana.document.images);
-  if (imagenes.length > 0) {
-    let pendientes = imagenes.length;
-    const alTerminarImagen = () => {
-      pendientes -= 1;
-      if (pendientes <= 0) {
-        setTimeout(lanzarImpresion, 250);
-      }
-    };
-
-    imagenes.forEach((img) => {
-      if (img.complete) {
-        alTerminarImagen();
-      } else {
-        img.addEventListener('load', alTerminarImagen);
-        img.addEventListener('error', alTerminarImagen);
-      }
-    });
-
-    // Respaldo por si alguna imagen tarda demasiado
-    setTimeout(lanzarImpresion, 1500);
-  } else {
-    setTimeout(lanzarImpresion, 400);
-  }
-
-  ventana.onafterprint = () => ventana.close();
+  window.addEventListener('afterprint', limpiar);
+  window.print();
+  setTimeout(limpiar, 3000);
 }
 
 
