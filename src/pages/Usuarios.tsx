@@ -10,7 +10,7 @@ interface Usuario {
   nombre_completo: string;
   email: string;
   telefono: string | null;
-  rol: 'admin' | 'coordinador' | 'brigadista' | 'consulta';
+  rol: 'admin' | 'director' | 'coordinador' | 'brigadista' | 'consulta';
   barrio_colonia_id: string | null;
   activo: boolean;
   created_at: string;
@@ -25,6 +25,7 @@ interface Barrio {
 
 const colorRol: Record<string, string> = {
   admin: '#7C3AED',
+  director: '#0F766E',
   coordinador: '#0066CC',
   brigadista: '#00A651',
   consulta: '#666666',
@@ -32,6 +33,7 @@ const colorRol: Record<string, string> = {
 
 const labelRol: Record<string, string> = {
   admin: 'Administrador',
+  director: 'Director de Campaña',
   coordinador: 'Coordinador',
   brigadista: 'Brigadista',
   consulta: 'Solo Lectura',
@@ -51,13 +53,13 @@ export default function Usuarios() {
   });
 
   const [modalCrear, setModalCrear] = useState(false);
-  const [guardando, setGuardando] = useState(false);
+  const [rolActual, setRolActual] = useState<string | null>(null);
   const [nuevoUsuario, setNuevoUsuario] = useState({
     nombre_completo: '',
     email: '',
     password: '',
     telefono: '',
-    rol: 'brigadista' as 'admin' | 'coordinador' | 'brigadista' | 'consulta',
+    rol: 'brigadista' as 'admin' | 'director' | 'coordinador' | 'brigadista' | 'consulta',
     barrio_colonia_id: '',
   });
 
@@ -65,6 +67,13 @@ export default function Usuarios() {
   const [toastVisible, setToastVisible] = useState(false);
 
   useEffect(() => {
+    const cargarRol = async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+      const { data } = await supabase.from('perfiles').select('rol').eq('id', user.id).maybeSingle();
+      setRolActual(data?.rol ?? null);
+    };
+    cargarRol();
     cargarDatos();
   }, []);
 
@@ -236,6 +245,7 @@ export default function Usuarios() {
         >
           <option value="">Todos los roles</option>
           <option value="admin">Administrador</option>
+          <option value="director">Director de Campaña</option>
           <option value="coordinador">Coordinador</option>
           <option value="brigadista">Brigadista</option>
           <option value="consulta">Solo Lectura</option>
@@ -281,12 +291,14 @@ export default function Usuarios() {
                     </span>
                   </td>
                   <td style={{ padding: '12px 16px', textAlign: 'right' }}>
-                    <button
-                      onClick={() => handleToggleActivo(u)}
-                      style={{ padding: '6px 12px', borderRadius: '6px', border: '1px solid #CBD5E1', background: 'white', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold' }}
-                    >
-                      {u.activo ? 'Desactivar' : 'Activar'}
-                    </button>
+                    {rolActual === 'admin' && (
+                      <button
+                        onClick={() => handleToggleActivo(u)}
+                        style={{ padding: '6px 12px', borderRadius: '6px', border: '1px solid #CBD5E1', background: 'white', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold' }}
+                      >
+                        {u.activo ? 'Desactivar' : 'Activar'}
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -320,7 +332,8 @@ export default function Usuarios() {
                     <option value="brigadista">Brigadista</option>
                     <option value="coordinador">Coordinador</option>
                     <option value="consulta">Solo Lectura</option>
-                    <option value="admin">Administrador</option>
+                    {rolActual === 'admin' && <option value="director">Director de Campaña</option>}
+                    {rolActual === 'admin' && <option value="admin">Administrador</option>}
                   </select>
                 </div>
                 <div>
