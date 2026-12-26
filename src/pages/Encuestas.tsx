@@ -5,13 +5,27 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 import Toast from '../components/Toast';
-import { obtenerUbicacion, calcularDistanciaMetros } from '../lib/geolocalizacion';
+import { obtenerUbicacion, calcularDistanciaMetros, umbralesGeocerca, textoDistancia } from '../lib/geolocalizacion';
 import { offlineInsert, useSyncStatus } from '../lib/syncManager';
 
 interface Encuesta {
   id: string; tipo: string; pregunta: string; respuesta: string | null;
   barrio_colonia_id: string | null; created_at: string;
-  es_sospechosa?: boolean; barrios_colonias?: { nombre: string } | null;
+  es_sospechosa?: boolean;
+  latitud?: number | null;
+  longitud?: number | null;
+  barrios_colonias?: { nombre: string; latitud_centro?: number | null; longitud_centro?: number | null; radio_tolerancia_m?: number | null } | null;
+}
+
+function textoEstadoEncuesta(e: Encuesta) {
+  const centroLat = e.barrios_colonias?.latitud_centro;
+  const centroLng = e.barrios_colonias?.longitud_centro;
+  if (e.latitud == null || e.longitud == null || centroLat == null || centroLng == null) {
+    return e.es_sospechosa ? 'sin centroide para medir la distancia' : 'sin medición de distancia';
+  }
+  const { radio } = umbralesGeocerca(e.barrios_colonias?.radio_tolerancia_m);
+  const distancia = calcularDistanciaMetros(e.latitud, e.longitud, centroLat, centroLng);
+  return `${textoDistancia(distancia)} del centro (radio ${radio} m)`;
 }
 
 const PREGUNTAS_ADN: Record<string, string[]> = {
@@ -51,7 +65,7 @@ export default function Encuestas() {
 
   const fetchEncuestas = async () => {
     setLoading(true);
-    let query = supabase.from('encuestas').select('*, barrios_colonias(nombre)', { count: 'exact' });
+    let query = supabase.from('encuestas').select('*, barrios_colonias(nombre, latitud_centro, longitud_centro, radio_tolerancia_m)', { count: 'exact' });
     
     if (busqueda.trim() !== '') query = query.ilike('pregunta', `%${busqueda}%`);
     if (filtroTipo) query = query.eq('tipo', filtroTipo);
@@ -149,15 +163,38 @@ export default function Encuestas() {
     }
 
     let esSospechosa = false;
+    let distanciaMetros: number | null = null;
+    let radioUsado = 500;
     if (encuestaNueva.barrio_colonia_id) {
-      const { data: barrio } = await supabase.from('barrios_colonias').select('latitud_centro, longitud_centro').eq('id', encuestaNueva.barrio_colonia_id).single();
+      const { data: barrio } = await supabase.from('barrios_colonias').select('latitud_centro, longitud_centro, radio_tolerancia_m').eq('id', encuestaNueva.barrio_colonia_id).single();
       if (barrio?.latitud_centro && barrio?.longitud_centro) {
-        const distancia = calcularDistanciaMetros(ubicacion.lat, ubicacion.lng, barrio.latitud_centro, barrio.longitud_centro);
-        if (distancia > 2000) esSospechosa = true;
+        const { radio, bloqueo } = umbralesGeocerca(barrio.radio_tolerancia_m);
+        radioUsado = radio;
+        distanciaMetros = calcularDistanciaMetros(ubicacion.lat, ubicacion.lng, barrio.latitud_centro, barrio.longitud_centro);
+        if (distanciaMetros > bloqueo) {
+          setGuardando(false);
+          setFormError(`GPS a ${textoDistancia(distanciaMetros)} del centro del barrio. El registro se bloquea a partir de ${textoDistancia(bloqueo)} (radio ${radio} m, tope 2 km).`);
+          return;
+        }
+        esSospechosa = distanciaMetros > radio;
       }
     }
 
     const { data: { user } } = await supabase.auth.getUser();
+    if (user?.id) {
+      const { data: repetida } = await supabase
+        .from('encuestas')
+        .select('id')
+        .eq('encuestador_id', user.id)
+        .eq('latitud', ubicacion.lat)
+        .eq('longitud', ubicacion.lng)
+        .limit(1);
+      if (repetida && repetida.length > 0) {
+        setGuardando(false);
+        setFormError('Estas coordenadas ya se usaron en otra encuesta tuya. El servidor las rechaza como posible GPS repetido.');
+        return;
+      }
+    }
 
     const payloadLimpio = {
       tipo: encuestaNueva.tipo, pregunta: encuestaNueva.pregunta, respuesta: encuestaNueva.respuesta || null,
@@ -178,6 +215,8 @@ export default function Encuestas() {
         barrio_colonia_id: payloadLimpio.barrio_colonia_id,
         created_at: payloadLimpio.created_at,
         es_sospechosa: payloadLimpio.es_sospechosa,
+        latitud: payloadLimpio.latitud,
+        longitud: payloadLimpio.longitud,
         barrios_colonias: barrioObj ? { nombre: barrioObj.nombre } : null,
       };
       const coincideTipo = !filtroTipo || filtroTipo === nuevaOptimista.tipo;
@@ -188,7 +227,10 @@ export default function Encuestas() {
       }
       setTotalCount(prev => prev + 1);
       setModalAbierto(false);
-      setToastMensaje(res.queued ? '📡 Sin señal: Encuesta guardada localmente.' : (esSospechosa ? '⚠️ Guardada, pero el GPS NO coincide.' : '¡Encuesta registrada!'));
+      const avisoDistancia = distanciaMetros === null ? '' : ` Distancia al centro: ${textoDistancia(distanciaMetros)}. Radio del barrio: ${radioUsado} m.`;
+      setToastMensaje(res.queued
+        ? `📡 Sin señal: encuesta guardada en el dispositivo.${avisoDistancia}`
+        : (esSospechosa ? `⚠️ Guardada para revisión.${avisoDistancia}` : `¡Encuesta registrada!${avisoDistancia}`));
       setToastVisible(true);
     }
     setGuardando(false);
@@ -299,7 +341,7 @@ export default function Encuestas() {
                   {e.respuesta && <div style={{ background: '#F8FAFC', padding: '12px', borderRadius: '8px', borderLeft: `3px solid ${e.es_sospechosa ? '#F43F5E' : info.color}` }}><div style={{ fontSize: '10px', color: '#94A3B8', fontWeight: 'bold', marginBottom: '4px' }}>RESPUESTA</div><p style={{ margin: 0, fontSize: '13px', color: '#475569', lineHeight: '1.5' }}>{e.respuesta}</p></div>}
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 'auto', paddingTop: '8px', borderTop: '1px solid #F1F5F9' }}>
                     {e.barrios_colonias?.nombre ? (
-                      <div style={{ fontSize: '12px', color: '#64748B', display: 'flex', alignItems: 'center', gap: '6px' }}><MapPin size={12} color={e.es_sospechosa ? '#F43F5E' : '#00D4FF'} /> {e.barrios_colonias.nombre}</div>
+                      <div style={{ fontSize: '12px', color: '#64748B', display: 'flex', alignItems: 'center', gap: '6px' }}><MapPin size={12} color={e.es_sospechosa ? '#F43F5E' : '#00D4FF'} /> {e.barrios_colonias.nombre}{e.es_sospechosa ? ' · Sospechosa' : ''}</div>
                     ) : <span />}
                     <span style={{ fontSize: '12px', fontWeight: 'bold', color: info.color, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                       Ver detalle <ChevronRight size={14} />
@@ -486,10 +528,12 @@ export default function Encuestas() {
                 <div>
                   <strong>Fecha de registro:</strong> {new Date(encuestaDetalle.created_at).toLocaleString('es-MX')}
                 </div>
-                {encuestaDetalle.es_sospechosa && (
+                {encuestaDetalle.es_sospechosa ? (
                   <div style={{ color: '#E11D48', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <AlertTriangle size={14} /> Alerta GPS: Ubicación fuera de rango esperado
+                    <AlertTriangle size={14} /> Sospechosa: {textoEstadoEncuesta(encuestaDetalle)}
                   </div>
+                ) : (
+                  <div style={{ color: '#059669', fontWeight: 'bold' }}>Dentro del radio: {textoEstadoEncuesta(encuestaDetalle)}</div>
                 )}
               </div>
 
