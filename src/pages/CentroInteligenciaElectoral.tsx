@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom'; 
 import { 
@@ -200,47 +200,193 @@ function TabSistemaNervioso() {
   );
 }
 
-function textoConNegritas(texto: string) {
-  return texto.split(/(\*\*[^*]+\*\*)/g).map((parte, indice) => (
-    parte.startsWith('**') && parte.endsWith('**')
-      ? <strong key={indice}>{parte.slice(2, -2)}</strong>
-      : <span key={indice}>{parte}</span>
-  ));
+function nodosEnLinea(texto: string, clave: string) {
+  const sinEnlaces = texto.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
+  const partes = sinEnlaces.split(/(\*\*[^*]+\*\*|__[^_]+__|\*[^*\n]+\*|_[^_\n]+_|`[^`]+`)/g);
+  return partes.filter((parte) => parte !== '').map((parte, indice) => {
+    const key = `${clave}-${indice}`;
+    const negrita = parte.match(/^\*\*([^*]+)\*\*$/) || parte.match(/^__([^_]+)__$/);
+    if (negrita) return <strong key={key}>{negrita[1]}</strong>;
+    const cursiva = parte.match(/^\*([^*]+)\*$/) || parte.match(/^_([^_]+)_$/);
+    if (cursiva) return <em key={key}>{cursiva[1]}</em>;
+    const codigo = parte.match(/^`([^`]+)`$/);
+    if (codigo) return <span key={key}>{codigo[1]}</span>;
+    return <span key={key}>{parte}</span>;
+  });
 }
 
-function bloquesDelBriefing(texto: string) {
-  return texto.split(/\n{2,}/).map((bloque) => bloque.trim()).filter(Boolean).map((bloque, indice) => {
-    const titulo = bloque.match(/^#{1,3}\s+(.+)$/);
-    if (titulo) {
-      return <h2 key={indice}>{titulo[1].replace(/\*\*/g, '')}</h2>;
+function prepararBriefing(texto: string) {
+  const lineas = texto.replace(/\r\n/g, '\n').split('\n');
+  while (lineas.length && lineas[0].trim() === '') lineas.shift();
+  if (!lineas.length) return '';
+  const primera = lineas[0].trim()
+    .replace(/^#{1,6}\s+/, '')
+    .replace(/^>\s*/, '')
+    .replace(/\*\*/g, '')
+    .replace(/__/g, '')
+    .trim()
+    .toLowerCase();
+  const org = ORION_CONFIG.organizacionNombre.trim().toLowerCase();
+  if (
+    primera === org
+    || primera === 'orion'
+    || primera === 'orion orion'
+    || /^(briefing ejecutivo|briefing del d[ií]a|briefing diario)/.test(primera)
+  ) {
+    lineas.shift();
+  }
+  return lineas.join('\n');
+}
+
+function tituloNumerado(linea: string) {
+  const coincidencia = linea.match(/^\d+[.)]\s+(.+)$/);
+  if (!coincidencia) return null;
+  const contenido = coincidencia[1].trim();
+  const sinMarcas = contenido.replace(/\*\*/g, '').replace(/__/g, '').trim();
+  const soloNegrita = /^\*\*[^*]+\*\*$/.test(contenido) || /^__[^_]+__$/.test(contenido);
+  const esRotulo = sinMarcas.length <= 70 && sinMarcas === sinMarcas.toUpperCase() && /[A-ZÁÉÍÓÚÑ]/.test(sinMarcas);
+  if (soloNegrita || esRotulo) return sinMarcas;
+  return null;
+}
+
+function renderMarkdown(texto: string) {
+  const lineas = prepararBriefing(texto).split('\n');
+  const nodos: ReactNode[] = [];
+  let i = 0;
+
+  const esLista = (linea: string) => /^[-*•]\s+/.test(linea) || /^\d+[.)]\s+/.test(linea);
+  const esEspecial = (linea: string) => (
+    /^#{1,6}\s+/.test(linea)
+    || /^>\s?/.test(linea)
+    || esLista(linea)
+    || /^(-{3,}|\*{3,}|_{3,})$/.test(linea)
+    || /^\*\*[^*]+\*\*$/.test(linea)
+    || linea.includes('|')
+  );
+
+  while (i < lineas.length) {
+    const linea = lineas[i].trim();
+    if (!linea || /^(-{3,}|\*{3,}|_{3,})$/.test(linea)) {
+      i += 1;
+      continue;
     }
 
-    const lineas = bloque.split('\n').map((linea) => linea.trim()).filter(Boolean);
-    const esTabla = lineas.length > 1 && lineas.every((linea) => linea.includes('|'));
-    if (esTabla) {
-      const filas = lineas.filter((linea) => !/^[\s|:-]+$/.test(linea));
-      return (
-        <table key={indice}>
+    const titulo = linea.match(/^(#{1,6})\s+(.+)$/);
+    if (titulo) {
+      const Etiqueta = titulo[1].length <= 2 ? 'h2' : 'h3';
+      nodos.push(<Etiqueta key={`h-${i}`}>{nodosEnLinea(titulo[2], `h-${i}`)}</Etiqueta>);
+      i += 1;
+      continue;
+    }
+
+    const seccion = tituloNumerado(linea);
+    if (seccion) {
+      nodos.push(<h3 key={`s-${i}`}>{seccion}</h3>);
+      i += 1;
+      continue;
+    }
+
+    if (/^\*\*[^*]+\*\*$/.test(linea)) {
+      nodos.push(<h3 key={`b-${i}`}>{linea.slice(2, -2)}</h3>);
+      i += 1;
+      continue;
+    }
+
+    if (/^>\s?/.test(linea)) {
+      const cita: string[] = [];
+      const inicio = i;
+      while (i < lineas.length && /^>\s?/.test(lineas[i].trim())) {
+        cita.push(lineas[i].trim().replace(/^>\s?/, ''));
+        i += 1;
+      }
+      nodos.push(<blockquote key={`q-${inicio}`}>{nodosEnLinea(cita.join(' '), `q-${inicio}`)}</blockquote>);
+      continue;
+    }
+
+    if (linea.includes('|') && i + 1 < lineas.length && lineas[i + 1].includes('|')) {
+      const filas: string[] = [];
+      const inicio = i;
+      while (i < lineas.length && lineas[i].trim().includes('|')) {
+        if (!/^[\s|:-]+$/.test(lineas[i].trim())) filas.push(lineas[i].trim());
+        i += 1;
+      }
+      nodos.push(
+        <table key={`t-${inicio}`}>
           <tbody>
             {filas.map((fila, filaIndice) => (
               <tr key={filaIndice}>
                 {fila.replace(/^\|/, '').replace(/\|$/, '').split('|').map((celda, celdaIndice) => (
-                  <td key={celdaIndice}>{celda.trim().replace(/\*\*/g, '')}</td>
+                  <td key={celdaIndice}>{nodosEnLinea(celda.trim(), `t-${inicio}-${filaIndice}-${celdaIndice}`)}</td>
                 ))}
               </tr>
             ))}
           </tbody>
-        </table>
+        </table>,
       );
+      continue;
     }
 
-    const encabezado = bloque.match(/^\d+\.\s+\*\*(.+?)\*\*\s*$/);
-    if (encabezado) {
-      return <h3 key={indice}>{encabezado[1]}</h3>;
+    if (esLista(linea)) {
+      const ordenada = /^\d+[.)]\s+/.test(linea);
+      const items: string[] = [];
+      const inicio = i;
+      while (i < lineas.length) {
+        const actual = lineas[i].trim();
+        if (!actual) {
+          const siguiente = lineas.slice(i + 1).find((candidata) => candidata.trim());
+          if (siguiente && esLista(siguiente.trim()) && !tituloNumerado(siguiente.trim())) {
+            i += 1;
+            continue;
+          }
+          break;
+        }
+        if (tituloNumerado(actual)) break;
+        if (!esLista(actual)) {
+          if (items.length && /^\s{2,}\S/.test(lineas[i])) {
+            items[items.length - 1] += ` ${actual}`;
+            i += 1;
+            continue;
+          }
+          break;
+        }
+        items.push(actual.replace(/^[-*•]\s+/, '').replace(/^\d+[.)]\s+/, ''));
+        i += 1;
+      }
+      const Lista = ordenada ? 'ol' : 'ul';
+      nodos.push(
+        <Lista key={`l-${inicio}`}>
+          {items.map((item, itemIndice) => (
+            <li key={itemIndice}>{nodosEnLinea(item, `l-${inicio}-${itemIndice}`)}</li>
+          ))}
+        </Lista>,
+      );
+      continue;
     }
 
-    return <p key={indice}>{textoConNegritas(bloque)}</p>;
-  });
+    const parrafo: string[] = [linea];
+    const inicio = i;
+    i += 1;
+    while (i < lineas.length && lineas[i].trim() && !esEspecial(lineas[i].trim())) {
+      parrafo.push(lineas[i].trim());
+      i += 1;
+    }
+    nodos.push(<p key={`p-${inicio}`}>{nodosEnLinea(parrafo.join(' '), `p-${inicio}`)}</p>);
+  }
+
+  return nodos;
+}
+
+function BriefingDocumento({ texto, fecha }: { texto: string; fecha: string }) {
+  return (
+    <>
+      <header className="briefing-cabecera">
+        <p className="briefing-kicker">Briefing ejecutivo</p>
+        <h1>{ORION_CONFIG.organizacionNombre}</h1>
+        <p className="briefing-fecha">{fecha}</p>
+      </header>
+      {renderMarkdown(texto)}
+    </>
+  );
 }
 
 function TabCopiloto() {
@@ -279,6 +425,57 @@ function TabCopiloto() {
   return (
     <div>
       <style>{`
+        .briefing-documento {
+          background: #fff;
+          color: #0f172a;
+          font-family: Inter, Arial, sans-serif;
+          font-size: 12pt;
+          line-height: 1.45;
+          box-shadow: none;
+        }
+        .briefing-documento h1,
+        .briefing-documento h2,
+        .briefing-documento h3 {
+          color: #000;
+          font-weight: 700;
+          line-height: 1.25;
+          page-break-after: avoid;
+          break-after: avoid;
+        }
+        .briefing-documento h1 { font-size: 18pt; margin: 0; }
+        .briefing-documento h2 { font-size: 14pt; margin: 16px 0 6px; }
+        .briefing-documento h3 { font-size: 12pt; margin: 14px 0 4px; }
+        .briefing-documento p { margin: 0 0 8px; }
+        .briefing-documento strong { font-weight: 700; color: #000; }
+        .briefing-documento ul,
+        .briefing-documento ol { margin: 0 0 10px; padding-left: 1.2em; }
+        .briefing-documento ul { list-style: disc; }
+        .briefing-documento ol { list-style: decimal; }
+        .briefing-documento li { margin: 0 0 4px; }
+        .briefing-documento li::marker { color: #0f172a; }
+        .briefing-documento blockquote {
+          margin: 0 0 10px;
+          padding: 0 0 0 10px;
+          border-left: 2px solid #0f172a;
+          color: #0f172a;
+          background: transparent;
+        }
+        .briefing-documento table { width: 100%; border-collapse: collapse; margin: 0 0 12px; }
+        .briefing-documento td { border: 1px solid #111827; padding: 6px 8px; vertical-align: top; }
+        .briefing-cabecera {
+          margin: 0 0 16px;
+          padding: 0 0 8px;
+          border-bottom: 1.5px solid #000;
+        }
+        .briefing-kicker {
+          margin: 0 0 2px;
+          color: #000;
+          font-size: 11pt;
+          font-weight: 700;
+          letter-spacing: 0.04em;
+          text-transform: uppercase;
+        }
+        .briefing-fecha { margin: 4px 0 0; color: #0f172a; font-size: 11pt; }
         #briefing-content {
           position: fixed;
           left: 0;
@@ -287,19 +484,12 @@ function TabCopiloto() {
           max-height: 0;
           overflow: hidden;
           pointer-events: none;
-          background: white;
-          color: #333;
-          font-family: Arial, sans-serif;
-          font-size: 12pt;
-          line-height: 1.5;
         }
-        #briefing-content h1 { font-size: 18pt; margin: 8px 0 0; }
-        #briefing-content h2 { font-size: 14pt; margin: 16px 0 8px; color: #0A1628; }
-        #briefing-content h3 { font-size: 12pt; margin: 14px 0 6px; color: #0A1628; }
-        #briefing-content p { margin: 0 0 10px; white-space: pre-wrap; }
-        #briefing-content table { width: 100%; border-collapse: collapse; margin: 0 0 12px; }
-        #briefing-content td { border: 1px solid #CBD5E1; padding: 6px 8px; vertical-align: top; }
         @media print {
+          html, body {
+            background: #fff !important;
+            color: #0f172a !important;
+          }
           body * { visibility: hidden; }
           #briefing-content,
           #briefing-content * { visibility: visible; }
@@ -312,14 +502,25 @@ function TabCopiloto() {
             max-height: none;
             overflow: visible;
             visibility: visible;
+            background: #fff !important;
+            color: #0f172a !important;
+            box-shadow: none !important;
+            text-shadow: none !important;
+          }
+          #briefing-content * {
+            background: transparent !important;
+            box-shadow: none !important;
+            text-shadow: none !important;
           }
           #briefing-content h1,
           #briefing-content h2,
           #briefing-content h3,
           #briefing-content p,
+          #briefing-content li,
+          #briefing-content blockquote,
           #briefing-content table,
           #briefing-content tr,
-          #briefing-content > div {
+          #briefing-content .briefing-cabecera {
             page-break-inside: avoid;
             break-inside: avoid;
           }
@@ -378,21 +579,14 @@ function TabCopiloto() {
             </button>
           </div>
 
-          <div style={{ background: 'white', padding: '25px', borderRadius: '10px', border: '2px solid #00A651', fontSize: '14px', lineHeight: '1.8', color: '#333', whiteSpace: 'pre-wrap' }}>
-            {briefing}
+          <div className="briefing-documento" style={{ background: '#fff', padding: '28px 32px', border: '1px solid #e5e7eb', borderRadius: '8px' }}>
+            <BriefingDocumento texto={briefing} fecha={new Date().toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' })} />
           </div>
         </div>
       )}
       {briefing && !cargando && createPortal(
-        <div id="briefing-content">
-          <div style={{ borderBottom: '4px solid #00A651', paddingBottom: '12px', marginBottom: '16px', textAlign: 'center' }}>
-            <img src="/dossier/orion-logo.png" alt="ORION" style={{ height: '64px' }} />
-            <h1 style={{ color: '#00A651', fontWeight: 900 }}>
-              {ORION_CONFIG.organizacionNombre.toUpperCase()}
-            </h1>
-            <p style={{ margin: '4px 0 0', color: '#666' }}>BRIEFING EJECUTIVO DIARIO</p>
-          </div>
-          {bloquesDelBriefing(briefing)}
+        <div id="briefing-content" className="briefing-documento">
+          <BriefingDocumento texto={briefing} fecha={new Date().toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' })} />
         </div>,
         document.body,
       )}
