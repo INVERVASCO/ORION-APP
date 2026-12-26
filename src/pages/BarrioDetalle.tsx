@@ -206,7 +206,7 @@ export default function BarrioDetalle() {
 
   if (loading) return <p style={{ padding: '30px', color: '#9F2241', textAlign: 'center' }}>Cargando información...</p>;
 
-  const puedeGestionarElectoral = userRole === 'admin' || userRole === 'coordinador';
+  const puedeGestionarElectoral = userRole === 'admin' || userRole === 'director' || userRole === 'coordinador';
 
   return (
     <div>
