@@ -62,3 +62,18 @@ export const esGPSConfiable = (ubicacion: Ubicacion): boolean => {
   const diferencia = ahora - ubicacion.timestamp;
   return ubicacion.precision < 100 && diferencia < 60000;
 };
+
+export const RADIO_TOLERANCIA_DEFAULT_M = 500;
+export const BLOQUEO_ABSOLUTO_M = 2000;
+
+export function umbralesGeocerca(radioToleranciaM?: number | null) {
+  const radio = Number(radioToleranciaM) > 0 ? Number(radioToleranciaM) : RADIO_TOLERANCIA_DEFAULT_M;
+  const bloqueo = Math.min(radio * 2, BLOQUEO_ABSOLUTO_M);
+  return { radio, bloqueo };
+}
+
+export function textoDistancia(metros: number) {
+  if (!Number.isFinite(metros) || metros < 0) return 'sin distancia';
+  if (metros < 1000) return `${Math.round(metros)} m`;
+  return `${(metros / 1000).toFixed(1)} km`;
+}
