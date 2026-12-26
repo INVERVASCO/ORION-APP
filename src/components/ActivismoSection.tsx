@@ -167,7 +167,7 @@ export default function ActivismoSection({ barrioId }: Props) {
 
   if (loading) return <p style={{ padding: '20px', color: '#9F2241' }}>Cargando activismo...</p>;
 
-  const puedeEditarActivismo = userRole === 'admin' || userRole === 'coordinador';
+  const puedeEditarActivismo = userRole === 'admin' || userRole === 'director' || userRole === 'coordinador';
   const cargos = ['Presidente', 'Secretario', 'Vocal'];
   const colorCargo: Record<string, string> = {
     'Presidente': '#9F2241',
