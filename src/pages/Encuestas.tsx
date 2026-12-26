@@ -39,7 +39,6 @@ export default function Encuestas() {
   const [barrios, setBarrios] = useState<{ id: string; nombre: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [guardando, setGuardando] = useState(false);
-  const [puedeEliminar, setPuedeEliminar] = useState(false);
   
   const [page, setPage] = useState(0);
   const [totalCount, setTotalCount] = useState(0);
@@ -91,22 +90,7 @@ export default function Encuestas() {
       const { data } = await supabase.from('barrios_colonias').select('id, nombre').order('nombre');
       if (data) setBarrios(data);
     };
-
-    const verificarPermisoBorrado = async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
-      const { data: perfil } = await supabase
-        .from('perfiles')
-        .select('rol')
-        .eq('id', user.id)
-        .single();
-      if (perfil && ['admin', 'director'].includes(perfil.rol)) {
-        setPuedeEliminar(true);
-      }
-    };
-
     fetchBarrios();
-    verificarPermisoBorrado();
   }, []);
 
   useEffect(() => {
@@ -253,7 +237,6 @@ export default function Encuestas() {
   };
 
   const handleEliminar = async () => {
-    if (!puedeEliminar) return;
     const { error } = await supabase.from('encuestas').delete().eq('id', confirmModal.id);
     if (!error) {
       setConfirmModal({ visible: false, id: '', titulo: '' });
@@ -343,18 +326,16 @@ export default function Encuestas() {
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
                     <div style={{ background: `${info.color}20`, color: info.color, padding: '6px 12px', borderRadius: '20px', fontSize: '11px', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '6px' }}>{info.icono} {info.label}</div>
-                    {puedeEliminar && (
-                      <button
-                        onClick={(ev) => {
-                          ev.stopPropagation();
-                          setConfirmModal({ visible: true, id: e.id, titulo: '¿Eliminar encuesta?' });
-                        }}
-                        aria-label="Eliminar encuesta"
-                        style={{ background: 'none', border: 'none', color: '#F43F5E', cursor: 'pointer', padding: '4px' }}
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    )}
+                    <button
+                      onClick={(ev) => {
+                        ev.stopPropagation();
+                        setConfirmModal({ visible: true, id: e.id, titulo: '¿Eliminar encuesta?' });
+                      }}
+                      aria-label="Eliminar encuesta"
+                      style={{ background: 'none', border: 'none', color: '#F43F5E', cursor: 'pointer', padding: '4px' }}
+                    >
+                      <Trash2 size={14} />
+                    </button>
                   </div>
                   <div><div style={{ fontSize: '10px', color: '#94A3B8', fontWeight: 'bold', marginBottom: '4px' }}>PREGUNTA</div><p style={{ margin: 0, fontSize: '14px', color: '#0F172A', fontWeight: '600', lineHeight: '1.4' }}>{e.pregunta}</p></div>
                   {e.respuesta && <div style={{ background: '#F8FAFC', padding: '12px', borderRadius: '8px', borderLeft: `3px solid ${e.es_sospechosa ? '#F43F5E' : info.color}` }}><div style={{ fontSize: '10px', color: '#94A3B8', fontWeight: 'bold', marginBottom: '4px' }}>RESPUESTA</div><p style={{ margin: 0, fontSize: '13px', color: '#475569', lineHeight: '1.5' }}>{e.respuesta}</p></div>}
