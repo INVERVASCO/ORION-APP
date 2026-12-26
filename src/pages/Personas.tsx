@@ -213,7 +213,7 @@ export default function Personas() {
   };
 
   const handleExportarCSV = async () => {
-    if (userRole !== 'admin' && userRole !== 'coordinador') { setToastMensaje('⚠️ Permiso denegado.'); setToastVisible(true); return; }
+    if (userRole !== 'admin' && userRole !== 'director' && userRole !== 'coordinador') { setToastMensaje('⚠️ Permiso denegado.'); setToastVisible(true); return; }
     setToastMensaje('Generando CSV...'); setToastVisible(true);
     const { data } = await supabase.from('personas').select('*, barrios_colonias(nombre)');
     if (!data || data.length === 0) return;
@@ -251,7 +251,7 @@ export default function Personas() {
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginBottom: '20px', alignItems: 'center', justifyContent: 'space-between' }}>
         <p style={{ margin: 0, fontSize: '15px', fontWeight: 'bold', color: '#00D4FF' }}><Users size={18} style={{ verticalAlign: 'middle', marginRight: '6px' }} />{totalCount.toLocaleString()} personas registradas</p>
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-          {(userRole === 'admin' || userRole === 'coordinador') && (
+          {(userRole === 'admin' || userRole === 'director' || userRole === 'coordinador') && (
             <button onClick={handleExportarCSV} style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '14px', padding: '12px 20px', background: 'white', color: '#0066CC', border: '2px solid #0066CC', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold' }}><Download size={16} /> Exportar Todo a CSV</button>
           )}
           {userRole !== 'consulta' && (
