@@ -5,7 +5,9 @@ import { sentryVitePlugin } from '@sentry/vite-plugin';
 
 export default defineConfig({
   plugins: [
-    react(),
+    react({
+      include: /\.(js|jsx|ts|tsx)$/,
+    }),
     VitePWA({
       registerType: 'autoUpdate',
       manifest: {
@@ -26,5 +28,16 @@ export default defineConfig({
   ],
   build: {
     sourcemap: true, // Necesario para Sentry
+  },
+  esbuild: {
+    jsx: 'automatic',
+    include: /\.(js|jsx|ts|tsx)$/,
+  },
+  optimizeDeps: {
+    esbuildOptions: {
+      loader: {
+        '.tsx': 'tsx',
+      },
+    },
   },
 });
