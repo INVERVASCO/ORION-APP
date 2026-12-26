@@ -5,7 +5,7 @@ import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
 import { Loader2, AlertTriangle, X, Download, FileText, Crosshair, Wifi, Activity } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
-import { calcularDistanciaMetros, obtenerDireccionReal } from '../lib/geolocalizacion';
+import { calcularDistanciaMetros, obtenerDireccionReal, umbralesGeocerca, textoDistancia } from '../lib/geolocalizacion';
 import html2pdf from 'html2pdf.js';
 
 interface EncuestaProcesada {
@@ -16,7 +16,7 @@ interface EncuestaProcesada {
   encuestador_id: string;
   barrio_colonia_id: string;
   precision_gps: number;
-  barrios_colonias: { nombre: string; latitud_centro: number; longitud_centro: number } | null;
+  barrios_colonias: { nombre: string; latitud_centro: number; longitud_centro: number; radio_tolerancia_m?: number | null } | null;
   encuestador_nombre: string;
   barrio_nombre: string;
   barrio_lat: number;
@@ -119,7 +119,7 @@ export default function AuditoriaCampo() {
 
       let query = supabase
         .from('encuestas')
-        .select(`id, latitud, longitud, created_at, encuestador_id, barrio_colonia_id, precision_gps, barrios_colonias(nombre, latitud_centro, longitud_centro)`)
+        .select(`id, latitud, longitud, created_at, encuestador_id, barrio_colonia_id, precision_gps, es_sospechosa, barrios_colonias(nombre, latitud_centro, longitud_centro, radio_tolerancia_m)`)
         .not('latitud', 'is', null);
 
       if (filtroFecha === 'hoy') {
@@ -145,19 +145,29 @@ export default function AuditoriaCampo() {
           let distancia = -1;
           let esSospechosa = false;
           let motivoAlerta = '';
+          const { radio } = umbralesGeocerca(barrio?.radio_tolerancia_m);
 
           if (e.precision_gps !== null && e.precision_gps < 1) {
-            esSospechosa = true; motivoAlerta = 'GPS alterado';
+            esSospechosa = true; motivoAlerta = 'GPS alterado (precisión menor a 1 m)';
           }
 
           if (lat_centro && lng_centro) {
             distancia = calcularDistanciaMetros(e.latitud, e.longitud, lat_centro, lng_centro);
-            if (distancia > 2000) {
-              esSospechosa = true; 
-              motivoAlerta = `A ${(distancia / 1000).toFixed(1)} km (Fuera de zona)`;
+            if (distancia > radio) {
+              esSospechosa = true;
+              const fuera = `${textoDistancia(distancia)} del centro (radio ${radio} m)`;
+              motivoAlerta = motivoAlerta ? `${motivoAlerta}. ${fuera}` : fuera;
+            } else if (!motivoAlerta) {
+              motivoAlerta = `${textoDistancia(distancia)} del centro, dentro del radio de ${radio} m`;
             }
           } else {
-            esSospechosa = true; motivoAlerta = 'Barrio sin georreferencia';
+            esSospechosa = true;
+            motivoAlerta = motivoAlerta ? `${motivoAlerta}. Barrio sin georreferencia` : 'Barrio sin georreferencia';
+          }
+
+          if (e.es_sospechosa && distancia >= 0 && distancia <= radio && !motivoAlerta.startsWith('GPS alterado')) {
+            esSospechosa = true;
+            motivoAlerta = `Marcada en servidor. ${textoDistancia(distancia)} del centro`;
           }
 
           return {
@@ -291,7 +301,8 @@ export default function AuditoriaCampo() {
                           </b>
                           <strong>Quién:</strong> {e.encuestador_nombre}<br/>
                           <strong>Dónde:</strong> {e.barrio_nombre}<br/>
-                          {e.es_sospechosa && <span style={{ color: '#F43F5E', fontSize: '11px', display: 'block', marginTop: '4px', fontWeight: 'bold' }}>{e.motivo_alerta}</span>}
+                          <strong>Distancia:</strong> {e.distancia_metros >= 0 ? textoDistancia(e.distancia_metros) : 'sin medición'}<br/>
+                          <span style={{ color: e.es_sospechosa ? '#F43F5E' : '#059669', fontSize: '11px', display: 'block', marginTop: '4px', fontWeight: 'bold' }}>{e.motivo_alerta}</span>
                         </div>
                       </Popup>
                     </Marker>
@@ -417,7 +428,7 @@ export default function AuditoriaCampo() {
                             {r.direccion_real?.includes(',') && !r.direccion_real?.includes('-') ? r.direccion_real : '📍 Coordenadas GPS'}
                           </td>
                           <td style={{ padding: '8px', border: '1px solid #E2E8F0', color: r.es_sospechosa ? '#F43F5E' : '#10B981', fontWeight: 'bold' }}>
-                            {r.es_sospechosa ? `⚠️ ${r.motivo_alerta}` : '✅ OK'}
+                            {r.es_sospechosa ? `⚠️ ${r.motivo_alerta}` : `✅ ${r.motivo_alerta || 'OK'}`}
                           </td>
                         </tr>
                       ))}
