@@ -5,7 +5,7 @@ import {
   LayoutDashboard, Users, Vote, LogOut, Menu, X, Contact,
   Hash, Upload, PieChart, Shield, Target, TrendingUp,
   ShieldAlert, AlertTriangle, Brain, DollarSign,
-  Calendar as CalendarIcon, Mic, MessageCircle, Map, MapPin, Globe,
+  Calendar as CalendarIcon, Mic, MessageCircle, Map, MapPin, Globe, FileText,
 } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 import { ORION_CONFIG } from '../lib/config';
