@@ -65,7 +65,7 @@ async function actualizarCoordenadas() {
           .eq('id', colonia.id);
 
         if (updateError) {
-          console.log(`❌ Error guardando ${colonia.nombre}:`, updateError.message);
+          console.error('Error guardando', colonia.nombre, updateError.message);
         } else {
           console.log(`✅ [${i + 1}/${colonias.length}] Actualizado: ${colonia.nombre} -> Lat: ${lat}, Lon: ${lon}`);
         }
@@ -74,7 +74,7 @@ async function actualizarCoordenadas() {
       }
 
     } catch (err) {
-      console.log(`❌ Error de red buscando ${colonia.nombre}:`, err.message);
+      console.error('Error de red buscando', colonia.nombre, err.message);
     }
 
     // Esperamos 1 segundo entre peticiones para que no nos bloqueen (Regla de OpenStreetMap)
