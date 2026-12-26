@@ -1,10 +1,3 @@
-import {
-  LayoutDashboard, Users, Vote, LogOut, Menu, X, Contact,
-  Hash, Upload, PieChart, Shield, Target, TrendingUp,
-  ShieldAlert, AlertTriangle, Brain, DollarSign,
-  Calendar as CalendarIcon, Mic, MessageCircle, Map, MapPin, Globe, FileText
-} from 'lucide-react';
-
 // src/components/Layout.tsx
 import { useState, useEffect } from 'react';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
@@ -254,13 +247,13 @@ export default function Layout() {
               {roleLoading ? 'CARGANDO...' : userRole || 'SIN PERMISOS'}
             </p>
           </div>
-          <div className="menu-item" onClick={() => navigate('/')} style={{ marginBottom: '10px', borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: '20px' }}>
-                      <div className="menu-item" onClick={() => setMostrarAviso(true)}>
+          <div className="menu-item" onClick={() => setMostrarAviso(true)} style={{ borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: '20px' }}>
             <Shield size={20} /> <span>Aviso de Privacidad</span>
           </div>
           <div className="menu-item" onClick={() => setMostrarTerminos(true)}>
             <FileText size={20} /> <span>Términos de Servicio</span>
           </div>
+          <div className="menu-item" onClick={() => navigate('/')} style={{ marginBottom: '10px' }}>
             <Globe size={20} /> <span>Ir a la Página Web</span>
           </div>
           <div className="menu-item" onClick={handleCerrarSesion} style={{ opacity: cerrandoSesion ? 0.5 : 1 }}>
@@ -272,7 +265,6 @@ export default function Layout() {
       <main className="main-content">
         <Outlet />
       </main>
-
       {confirmModal.visible && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.65)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 2000, padding: '20px' }}>
           <div style={{ background: 'white', borderRadius: '14px', padding: '28px', width: '100%', maxWidth: '440px' }}>
@@ -282,9 +274,11 @@ export default function Layout() {
               <button onClick={cerrarConfirm} style={{ flex: 1, padding: '13px', background: '#F1F5F9', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: 'bold' }}>Cancelar</button>
               <button onClick={confirmModal.onConfirm} style={{ flex: 1, padding: '13px', background: '#F43F5E', color: 'white', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: 'bold' }}>Confirmar</button>
             </div>
+          </div>
         </div>
       )}
-            <AvisoPrivacidad visible={mostrarAviso} onClose={() => setMostrarAviso(false)} />
+
+      <AvisoPrivacidad visible={mostrarAviso} onClose={() => setMostrarAviso(false)} />
       <TerminosServicio visible={mostrarTerminos} onClose={() => setMostrarTerminos(false)} />
     </div>
   );
