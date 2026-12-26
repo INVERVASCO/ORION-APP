@@ -9,8 +9,7 @@ import { invocarDeepSeek, SYSTEM_PROMPTS } from '../lib/deepseekClient';
 import { recolectarContextoCampana, formatearContextoParaIA } from '../lib/cerebroCampana';
 import type { ContextoCampana } from '../lib/cerebroCampana';
 import { supabase } from '../lib/supabaseClient';
-import { ORION_CONFIG } from '../lib/config';
-import { BriefingDocumento, ESTILO_BRIEFING } from '../lib/briefingDocumento';
+import { BriefingDocumento, documentoImpresionHtml, ESTILO_BRIEFING, LOGO_BRIEFING } from '../lib/briefingDocumento';
 
 const TABS = [
   { key: 'SISTEMA', label: 'Sistema Nervioso', icono: '🧠', descripcion: 'Vista completa del cerebro' },
@@ -216,17 +215,8 @@ function imprimirBriefing() {
   if (!nodo) return;
   const ventana = window.open('', '_blank', 'noopener,noreferrer,width=900,height=700');
   if (!ventana) return;
-  const logo = nodo.querySelector('img');
-  if (logo instanceof HTMLImageElement && logo.getAttribute('src')?.startsWith('/')) {
-    logo.src = new URL(logo.getAttribute('src') || '', window.location.origin).href;
-  }
-  const html = '<!doctype html><html lang="es"><head><meta charset="utf-8"><title>'
-    + nombreArchivoBriefing()
-    + '</title><style>html,body{margin:0;padding:0;background:#fff;color:#0f172a;font-family:Inter,Arial,sans-serif;font-size:12pt;line-height:1.5}'
-    + ESTILO_BRIEFING
-    + '</style></head><body><article id="briefing-print">'
-    + nodo.innerHTML
-    + '</article></body></html>';
+  let html = nodo.innerHTML.replaceAll(LOGO_BRIEFING, new URL(LOGO_BRIEFING, window.location.origin).href);
+  html = documentoImpresionHtml(html, nombreArchivoBriefing());
   ventana.document.open();
   ventana.document.write(html);
   ventana.document.close();
@@ -329,7 +319,7 @@ function TabCopiloto() {
               <BriefingDocumento
                 markdown={briefing}
                 fecha={fechaBriefing()}
-                logo={ORION_CONFIG.organizacionLogo}
+                logo={LOGO_BRIEFING}
               />
             </article>
           </div>
